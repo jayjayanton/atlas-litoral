@@ -200,10 +200,15 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   function updateAreaInputs() {
     const level=subdivisionLevel.value,fine=level!=='parish';
     $('parish-parent-field').hidden=!fine;
+    $('parish-income-group').closest('label').hidden=fine;
     $('parish-zone-field').hidden=level!=='sector';
     $('parish-min-households-field').hidden=!fine;
     $('parish-subdivision-order-field').hidden=!fine;
     $('parish-subdivision-note').hidden=!fine;
+    if(fine)$('parish-subdivision-note').textContent='Unidad censal dentro de '+
+      (parentSelect.selectedOptions[0]?.textContent||'la parroquia elegida')+'. '+
+      'Ingreso inferido desde ENIGHUR provincial por edad del representante y hogares censados en 2022, no salarios observados de estos sectores. '+
+      'La aptitud de servicios proviene de una malla de 500 m cercana, no de la misma resolución que los límites censales.';
     if(fine){
       loadMunicipalOptions();
       if(!parentChosen){
