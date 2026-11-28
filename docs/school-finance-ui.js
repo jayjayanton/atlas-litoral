@@ -73,7 +73,7 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
       ['Tasa nominal referencial',quote.annualRate.toFixed(2).replace('.',',')+' %'],
       ['Cuota mensual de capital e interés',show(quote.payment)],
       ['Ingreso neto mensual requerido al '+quote.share+' %',show(quote.incomeRequired)],
-      ['Pensión escolar máxima estimada por estudiante',show(budget.perChild)]
+      ['Presupuesto escolar mensual por estudiante',show(budget.perChild)]
     ];
     const dl=document.createElement('dl');dl.className='buyer-results';
     for(const [name,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -108,17 +108,26 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
     const matched=nearbyBudgetSchools(pointToUse,sites,{radius,minFee:options.minFee,
       maxFee:options.maxFee,scope:options.scope});
     const approved=matched.filter(s=>s.eligible);
-    const unknown=matched.filter(s=>!s.publicSchool&&!s.fee);
-    summary.textContent=approved.length+' planteles con referencia compatible dentro de '+radius+
-      ' km · '+unknown.length+' particulares/fiscomisionales sin pensión documentada para este corte.';
+    const unknown=matched.filter(s=>!s.publicSchool&&!s.feeCost?.complete);
+    summary.textContent=approved.length+' planteles con presupuesto compatible dentro de '+radius+
+      ' km · '+unknown.length+' particulares/fiscomisionales sin pensión y matrícula comparables. '+
+      'La compatibilidad usa el costo anual dividido entre 12 meses; si la fuente no indica número de cuotas, presupone 12.';
     const formatSchool=site=> {
       const li=document.createElement('li');
       const label=document.createElement('strong');label.textContent=site.name;
       const sub=document.createElement('small');
-      const fee=site.publicSchool?'Fiscal/municipal · sin pensión escolar':
-        (site.fee?site.feeType+' '+show(site.fee.monthly)+'/mes':'Sin precio documentado');
+      const fee=site.publicSchool?'Fiscal/municipal · sin pensión particular':
+        (site.feeCost?.complete?site.feeType+' · pensión '+show(site.fee.monthly)+
+          ' · matrícula '+show(site.fee.enrollment)+' · equivalente '+show(site.feeCost.monthlyEquivalent)+'/mes':
+          'Sin pensión y matrícula comparables');
       sub.textContent=site.sector+' · '+fee+' · '+new Intl.NumberFormat('es-EC',{maximumFractionDigits:1}).format(site.km)+' km en línea recta';
-      li.append(label,sub);return li;
+      li.append(label,sub);
+      const source=fees?.sources?.[site.fee?.source];
+      if(source?.url?.startsWith('https://')){
+        const link=document.createElement('a');link.href=source.url;link.target='_blank';
+        link.rel='noopener noreferrer';link.textContent='Fuente de tarifa escolar';li.append(link);
+      }
+      return li;
     };
     // Show eligible named schools and a few unpriced alternatives separately.
     element.append(...approved.slice(0,8).map(formatSchool));
