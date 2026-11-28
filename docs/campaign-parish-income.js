@@ -66,7 +66,7 @@ function initParishMap() {
     if(fromList && matchMedia('(max-width:600px)').matches)container.scrollIntoView({block:'nearest'});
   }
   reset.onclick=()=>choose('');
-  return function render({point,rows,areas,urban,reference,rowButtons,method}) {
+  return function render({point,rows,areas,urban,reference,rowButtons,method,backgroundAreas}) {
     nearby=method==='nearby';
     if(!map) {
       map=L.map(container,{scrollWheelZoom:false,attributionControl:false,zoomSnap:.25,minZoom:3,maxZoom:17}).setView(point?[point.lat,point.lon]:[-2,-80],8);
@@ -78,7 +78,7 @@ function initParishMap() {
     map.invalidateSize({pan:false});
     if(grouping!==urban) {
       background?.remove();
-      background=L.geoJSON(areas,{interactive:false,style:{color:'#b8b1a5',weight:.8,fillColor:'#f4f2eb',fillOpacity:1}}).addTo(map);
+      background=L.geoJSON(backgroundAreas||areas,{interactive:false,style:{color:'#b8b1a5',weight:.8,fillColor:'#f4f2eb',fillOpacity:1}}).addTo(map);
       background.bringToBack();
       grouping=urban;
     }
