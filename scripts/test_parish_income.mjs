@@ -202,3 +202,20 @@ test('score similarity uses the income concentration only after an exact tie in 
   assert.deepEqual(queryCampaignParishes(args).rows.map(r=>r.code),['090151','090152','090153']);
   assert.deepEqual(queryCampaignParishes({...args,band:0}).rows.map(r=>r.code),['090152','090151','090153']);
 });
+
+test('independent school and hospital presets can change the top parish with the $2,000+ income band held fixed', () => {
+  const parishes = [parish('090151', 0), parish('090152', 0.2)];
+  const households = {'090151':[100,0,0,0,0], '090152':[100,0,0,0,0]};
+  const provinces = {'09':[{shares:[0,0,0,0,.08]}]};
+  const data = {radiiKm:[5],densityColumns:['school','all','public','private'],parishes:{
+    '090151':[{count:1,means:[[.9,.1,.1,.1,0,0,0]],roadDeltaM:[]}],
+    '090152':[{count:1,means:[[.1,.9,.9,.9,0,0,0]],roadDeltaM:[]}]
+  }};
+  const run = weights => queryCampaignParishes({method:'target',band:4,limit:10,parishes,households,provinces,
+    scores:scoreParishes(data,{weights,scope:'all',radius:5,limit:3})}).rows;
+  const school = run(presets.onlySchool), hospital = run(presets.onlyHospital);
+  assert.deepEqual(school.map(row=>row.code), ['090151','090152']);
+  assert.deepEqual(hospital.map(row=>row.code), ['090152','090151']);
+  assert.equal(school[0].priority, 90*.08);
+  assert.equal(hospital[0].priority, 90*.08);
+});
