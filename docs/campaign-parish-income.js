@@ -325,7 +325,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     if(query.method!=='nearby' && query.scenario.preset==='custom') {
       preset=weightShares(query.scenario.weights).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(', ');
     }
-    if(query.school?.enabled && query.scenario?.weights?.[0]>0) {
+    if(query.method!=='nearby' && query.school?.enabled && query.scenario?.weights?.[0]>0) {
       preset+= ' · Escuelas hasta '+integer.format(Math.round(query.school.maxFee))+' USD/mes por estudiante';
     }
     const criteria=[preset,query.band===''?'Todos los ingresos':query.label+' al mes'].filter(Boolean).join(' · ')+
