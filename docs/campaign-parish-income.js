@@ -8,6 +8,8 @@ import {criterionNames, weightShares} from './suitability-model.js';
 import {incomeRangeProvinces} from './income-range.js';
 import {incomeBandLabels} from './income-map.js';
 import {groupMunicipalParishes} from './parishes.js';
+import {schoolCatalog,budgetedSchoolScores} from './school-targeting.js';
+import {initBuyerSchoolControls} from './school-finance-ui.js';
 import {initBuyerSchool} from './buyer-school.js';
 
 const $ = id => document.getElementById(id);
@@ -124,10 +126,14 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   const lower=$('parish-income-lower'), upper=$('parish-income-upper'), refCard=$('parish-score-reference');
   const allIncomes=new Option('Todos los tramos',''), customIncome=new Option('Rango personalizado','range');
   let campaignPoint, linkedPoint, sectorMode=false, anchorKey, choiceMade=false;
-  let scenario, scoreControls, scores, scoreKey, shareUrl, lastIncomeKey;
+  let scenario, scoreControls, scores, scoreKey, shareUrl, lastIncomeKey, schoolAccess, schoolSites, schoolData, feeData;
   let applied, dirty=false, needsRender=false, committing=false, revision=0;
   let previousRanking=null;
   let sourceGroup, preferredSource='', optionsRevision=0, lastNearbyBand='1';
+  const buyer=initBuyerSchoolControls({onChange:()=>pendingChanges(),onUseIncome:floor=>{
+    method.value='target';band.value='range';lower.value=String(floor);upper.value='100000';
+    updateInputs();pendingChanges('Ingreso objetivo aproximado cargado. Pulsa Calcular comparación.');
+  }});
   if(sectorIndex) {
     band.replaceChildren(...incomeBandLabels(sectorIndex.incomeCuts).map((name,i)=>new Option(name,String(i))));
     band.value=lastNearbyBand;band.disabled=false;
@@ -211,6 +217,11 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
         const detail=element('small',label);detail.className='parish-score-difference';button.append(detail);
       }
       if(scored)button.append(element('small','Aptitud '+scoreText(row.score)+' · '+cellsText(row)));
+      if(scored && schoolAccess?.has(row.code) && query.school?.enabled && query.scenario?.weights?.[0]>0) {
+        const access=schoolAccess.get(row.code);
+        button.append(element('small','Escuelas compatibles con presupuesto: '+access.eligible+
+          ' dentro de '+access.radius+' km del centro de la parroquia · '+access.unpricedPrivate+' particulares sin tarifa documentada'));
+      }
       if(row.distanceKm!=null)button.append(element('small',distanceLabel(row.distanceKm)));
       buttons.set(row.code,button);item.append(button);return item;
     }));
@@ -268,7 +279,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
         value===''?'Todos los tramos':band.selectedOptions[0]?.textContent,
       minShare:value!=='' && minimum.value!==''?minimum.valueAsNumber/100:0, minScore:minScore.valueAsNumber,
       reference:preferredSource, division:group.value, autoDivision:!choiceMade, sharedPoint:linkedPoint,
-      scenario:scoreControls?.readDraft()??scenario};
+      scenario:scoreControls?.readDraft()??scenario,school:buyer.readDraft()};
   }
 
   function queryUrl(query,reference,point,urban) {
@@ -289,6 +300,22 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       params.set('desde',String(query.lower));params.set('hasta',String(query.upper));
     } else if(query.band!=='')params.set('tramo',query.band);
     if(query.minShare>0)params.set('porcentaje',String(Number((query.minShare*100).toFixed(12))));
+    if(query.school){
+      const q=query.school,loan=q.quote,budget=q.budget;
+      if(loan){params.set('precio',String(loan.price));
+        if(loan.appraisal!==loan.price)params.set('avaluo',String(loan.appraisal));
+        params.set('entrada',String(loan.down));params.set('plazo',String(loan.years));
+        params.set('cuota',String(loan.share));params.set('financiamiento',loan.provider);
+        if(loan.provider==='bank')params.set('tasa',String(loan.annualRate));}
+      params.set('escuelasTarifa',q.enabled?'1':'0');params.set('gradoColegio',q.grade);
+      params.set('periodoColegio',q.period);params.set('tipoColegio',q.scope);
+      params.set('minColegio',String(q.minFee));
+      if(budget){params.set('hijos',String(budget.children));
+        params.set('educacion',String(Number(document.getElementById('buyer-school-percent').value)));
+        if(budget.manual)params.set('presupuestoColegio',String(budget.householdBudget));
+        if(document.getElementById('buyer-household-income').value!=='')
+          params.set('ingresoNeto',String(budget.assumedIncome));}
+    }
     return url;
   }
 
@@ -298,6 +325,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     let preset=query.method==='nearby'?'':Array.from($('parish-suit-preset').options).find(o=>o.value===query.scenario.preset)?.text;
     if(query.method!=='nearby' && query.scenario.preset==='custom') {
       preset=weightShares(query.scenario.weights).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(', ');
+    }
+    if(query.school?.enabled && query.scenario?.weights?.[0]>0) {
+      preset+= ' · Escuelas hasta '+integer.format(Math.round(query.school.maxFee))+' USD/mes por estudiante';
     }
     const criteria=[preset,query.band===''?'Todos los ingresos':query.label+' al mes'].filter(Boolean).join(' · ')+
       (query.minShare?' · Mínimo de hogares en ese tramo: '+filterNumber.format(query.minShare*100)+' %':'');
@@ -387,10 +417,13 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     if(!parishes?.length || (useIncome && !sectorIndex)){clearResult();status.textContent='No se pudieron cargar los datos de la consulta. Recarga la página para reintentar.';return;}
     status.textContent='Calculando la comparación…';
     try {
-      const [households,boundaries,counts,grid,distribution]=await Promise.all([
+      const applySchoolBudget=scored && query.school?.enabled && config.weights[0]>0;
+      const [households,boundaries,counts,grid,distribution,rawSchools,rawFees]=await Promise.all([
         useIncome?load('parish-income-households.json'):null,urban?load('guayaquil-urban.json'):null,
         urban && useIncome?load('guayaquil-urban-households.json'):null,scored?load('infra/parish-suitability.json.gz'):null,
-        custom?load('parish-income-ranges.json'):null
+        custom?load('parish-income-ranges.json'):null,
+        query.school?.enabled?load('infra/schools.json'):null,
+        query.school?.enabled?load('infra/school-fees.json'):null
       ]);
       if(ticket!==revision)return;
       let urbanParishes=urban?groupMunicipalParishes(boundaries.features):undefined;
@@ -400,9 +433,23 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       }
       const areas=urban?[...parishes.filter(f=>f.properties.code!=='090150'),...urbanParishes]:parishes;
       if(scored) {
-        const key=JSON.stringify([config.weights,config.radius,config.scope,config.limit]);
-        if(scoreKey!==key){scores=scoreParishes(grid,config);scoreKey=key;}
+        const school=query.school;
+        const key=JSON.stringify([config.weights,config.radius,config.scope,config.limit,urban,
+          school?.enabled,applySchoolBudget?school.maxFee:null,applySchoolBudget?school.minFee:null,
+          applySchoolBudget?school.period:null,applySchoolBudget?school.grade:null,
+          applySchoolBudget?school.scope:null]);
+        if(scoreKey!==key) {
+          scores=scoreParishes(grid,config);schoolAccess=null;schoolSites=null;
+          if(applySchoolBudget) {
+            schoolSites=schoolCatalog(rawSchools,rawFees,school);
+            const adjusted=budgetedSchoolScores({areas:[...parishes,...(urbanParishes||[])],sites:schoolSites,
+              scenario:config,baseScores:scores,grid,minFee:school.minFee,maxFee:school.maxFee,scope:school.scope});
+            scores=adjusted.scores;schoolAccess=adjusted.access;
+          }
+          scoreKey=key;
+        }
       }
+      schoolData=rawSchools;feeData=rawFees;
       const provinces=custom?incomeRangeProvinces(distribution,query.lower,query.upper):sectorIndex?.provinces;
       const bandIndex=useIncome?(custom?0:Number(query.band)):null;
       const result=queryCampaignParishes({point,method:query.method,referenceCode:query.reference,band:bandIndex,
@@ -421,6 +468,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
         if(result.reference.score==null){status.textContent='Elige una parroquia de referencia con un puntaje disponible.';return;}
       }
       applyIncome(query,provinces,bandIndex);
+      buyer.renderSchools(schoolData,feeData,{...query.school,radius:config?.radius},point);
       const criteria=showApplied(query,result,point);
       showProvinces(query,compareCampaignProvinces({parishes,households,provinces,band:bandIndex,
         scores:scored?scores:null,method:query.method,referenceScore:result.reference?.score,
@@ -449,6 +497,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     const query=readDraft(),scored=query.method!=='nearby';
     let message=checkInputs(query.band==='range');
     if(scored && query.scenario!==undefined && !query.scenario?.valid)message=query.scenario?.message||'No se pudo cargar la aptitud.';
+    if(scored && query.school?.enabled && query.scenario?.weights?.[0]>0 && !query.school.valid)
+      message=query.school.message;
     if(message) {
       pendingChanges(message);
       form.querySelector('[aria-invalid="true"]')?.focus();
@@ -550,7 +600,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   return {showBand,compareParish,setScoreScenario,setPoint(next,single) {
     const key=JSON.stringify([next?.lat,next?.lon,next?.name,next?.price,next?.reference,next?.temporary,single]);
     if(key===anchorKey)return;
-    anchorKey=key;campaignPoint=next;sectorMode=single;
+    anchorKey=key;campaignPoint=next;sectorMode=single;buyer.setProject(next);
     buyerSchool.refreshPoint();
     if(!panel.open){needsRender=true;return;}
     updateInputs();
