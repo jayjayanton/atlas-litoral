@@ -537,7 +537,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     } else if(previous!==undefined && JSON.stringify(previous)!==JSON.stringify(next))pendingChanges();
   }
   const buyerSchool=initBuyerSchool({
-    getPoint:()=>pointFor(method.value,linkedPoint),
+    // A blank shared origin should not hide school options for the currently selected apartment.
+    getPoint:()=>pointFor(method.value,linkedPoint) || campaignPoint,
     onUseIncome:floor=>{
       method.value='target';band.value='range';
       lower.value=String(floor);upper.value='100000';
