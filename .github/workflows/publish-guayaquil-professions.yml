@@ -1,0 +1,82 @@
+name: Publish Guayaquil professional aggregate artifact
+on:
+  workflow_run:
+    workflows:
+      - Build Guayaquil professional zone pilot
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: "Completed source-build workflow run ID containing aggregate artifact"
+        required: true
+        default: "46202518903"
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish-only-aggregates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve aggregate artifact from completed source build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/runs/$RUN_ID/artifacts" > /tmp/list.json
+          python - <<'PY'
+          import json
+          data=json.load(open('/tmp/list.json'))
+          rows=[x for x in data.get('artifacts',[]) if x.get('name')=='guayaquil-2022-professional-aggregates' and not x.get('expired')]
+          if not rows:raise SystemExit('No verified aggregate artifact exists from this run; nothing to publish.')
+          open('/tmp/artifact_id','w').write(str(rows[-1]['id']))
+          PY
+          ARTIFACT_ID="$(cat /tmp/artifact_id)"
+          curl -fLsS -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/artifacts/$ARTIFACT_ID/zip" \
+            -o /tmp/aggregate.zip
+          unzip -l /tmp/aggregate.zip
+          python - <<'PY'
+          import zipfile,json,pathlib
+          z=zipfile.ZipFile('/tmp/aggregate.zip')
+          names=[x for x in z.namelist() if x.endswith('occupation-guayaquil-zones-2022.json')]
+          if len(names)!=1:raise ValueError('Expected exactly one verified JSON aggregate file')
+          contents=z.read(names[0])
+          obj=json.loads(contents)
+          meta=obj['metadata']
+          assert meta['sourceIntegrityValidated'] is True
+          assert meta['sourceMd5']=='86da4eb4b4ccebddaf22ba4f53c7e4d4'
+          assert meta['status']=='observed_occupation_counts_with_derived_household_flags'
+          assert meta['publishedZones']>0
+          assert all(len(z)==9 and z.startswith('090150') for z in obj['zones'])
+          assert all(not any(k.startswith('_') for k in v) for v in obj['zones'].values())
+          assert not any(k in contents.decode() for k in ('ID_HOG','ID_PER','ID_VIV'))
+          target=pathlib.Path('docs/data/occupation-guayaquil-zones-2022.json')
+          target.write_bytes(contents)
+          print('AGGREGATE_ZONE_COUNT',meta['publishedZones'])
+          print('GUAYAQUIL_CENSUS_RESIDENTS',meta['GuayaquilParishRowsInMappedZones'])
+          print('INCOME_PROFESSION_PILOT',json.dumps(meta['pilot'],ensure_ascii=False))
+          PY
+      - name: Commit only verified group aggregates on current default branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Atlas Litoral Source Audit'
+          git config user.email 'actions@users.noreply.github.com'
+          git add docs/data/occupation-guayaquil-zones-2022.json
+          if git diff --cached --quiet; then echo 'No changes';exit 0;fi
+          git commit -m "Publish privacy-suppressed Guayaquil occupation and high-income comparison"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main;then exit 0;fi
+            sleep 2
+          done
+          exit 1
