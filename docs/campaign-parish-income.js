@@ -746,6 +746,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   function edited(event) {
     const target=event.target;
     if(target===group){choiceMade=true;preferredSource='';source.value='';}
+    if(target===parentSelect){parentChosen=true;refreshZoneOptions(false);}
+    if(target===subdivisionLevel&&subdivisionLevel.value!=='parish')refreshZoneOptions(true);
     if(target===source)preferredSource=source.value;
     if(target===band && band.value!=='')lastNearbyBand=band.value;
     updateInputs();pendingChanges();
@@ -770,6 +772,23 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   const hasLinkedQuery=location.hash==='#'+panel.id && Object.hasOwn(searchModes,queryParams.get('comparar'));
   if(hasLinkedQuery) {
     method.value=searchModes[queryParams.get('comparar')];
+    if(['zone','sector'].includes(queryParams.get('nivelDesglose')))subdivisionLevel.value=queryParams.get('nivelDesglose');
+    const selectedParent=queryParams.get('parroquiaDesglose');
+    if(selectedParent&&[...parentSelect.options].some(o=>o.value===selectedParent)){
+      parentSelect.value=selectedParent;parentChosen=true;
+    } else if(selectedParent?.startsWith('gye-')) {
+      // Municipal boundaries load asynchronously. Restore the requested parent
+      // before the first calculation after the catalog is available.
+      parentChosen=true;loadMunicipalOptions().then(()=>{
+        if([...parentSelect.options].some(o=>o.value===selectedParent)){
+          parentSelect.value=selectedParent;refreshZoneOptions(false);updateInputs();applyDraft();
+        }
+      });
+    }
+    if(queryParams.has('zonaDesglose'))refreshZoneOptions(false);
+    if(queryParams.has('minHogares'))subdivisionMin.value=queryParams.get('minHogares');
+    if(['share','households'].includes(queryParams.get('ordenDesglose')))
+      subdivisionOrder.value=queryParams.get('ordenDesglose');
     resultLimit.value=queryParams.get('limite')==='10'?'10':'5';
     if(['urban','census'].includes(queryParams.get('division'))){group.value=queryParams.get('division');choiceMade=true;}
     if(method.value==='similar')preferredSource=queryParams.get('referencia')||'';
@@ -820,6 +839,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     const key=JSON.stringify([next?.lat,next?.lon,next?.name,next?.price,next?.reference,next?.temporary,single]);
     if(key===anchorKey)return;
     anchorKey=key;campaignPoint=next;sectorMode=single;buyer.setProject(next);
+    if(subdivisionLevel.value!=='parish'&&!parentChosen)updateAreaInputs();
     if(!panel.open){needsRender=true;return;}
     updateInputs();
     if(applied)calculate(applied);
