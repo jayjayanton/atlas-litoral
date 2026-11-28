@@ -153,6 +153,14 @@
 <p id="parish-income-origin">Elige un proyecto o un sector para comparar sus parroquias cercanas.</p>
 <button id="parish-use-campaign-point" type="button" class="linkbutton" hidden>Usar el punto actual de campaña</button>
 <form id="parish-query-form" novalidate>
+<div class="parish-income-filters parish-area-controls">
+<label>Unidad territorial<select id="parish-area-level"><option value="parish" selected>Parroquias</option><option value="zone">Subdivisiones · zonas censales</option><option value="sector">Subdivisiones · sectores censales</option></select></label>
+<label id="parish-parent-field" hidden>Parroquia a desglosar<select id="parish-parent-select"><option value="">Elegir parroquia</option></select></label>
+<label id="parish-zone-field" hidden>Zona dentro de la parroquia<select id="parish-zone-select"><option value="">Elegir zona</option></select></label>
+<label id="parish-min-households-field" hidden>Mínimo de hogares con edad conocida<input id="parish-min-households" type="number" min="0" max="1000000" step="1" value="30"></label>
+<label id="parish-subdivision-order-field" hidden>Priorizar subdivisiones<select id="parish-subdivision-order"><option value="households" selected>Mayor público potencial (hogares estimados)</option><option value="share">Mayor concentración (%)</option></select></label>
+</div>
+<p id="parish-subdivision-note" class="mini" hidden>Los límites y conteos son de zonas o sectores censales, no barrios ni urbanizaciones comerciales. Las proporciones de ingreso siguen estimadas desde la ENIGHUR provincial por edad del representante del hogar. El puntaje de servicios en esta escala es un proxy de celdas cercanas de 500 m. Un sector pequeño no equivale a evidencia de ingresos individuales.</p>
 <div class="parish-income-filters parish-query-method">
 <label>Cómo buscar<select id="parish-query-mode"><option value="target" selected>Aptitud e ingreso objetivo</option><option value="nearby">Más cercanas al punto</option><option value="similar">Puntaje similar</option><option value="minimum">Puntaje mínimo</option><option value="buyer">1 · Hogares con ingreso hipotecario suficiente</option><option value="buyer-suitability">2 · Ingreso hipotecario + aptitud de servicios</option></select></label>
 <label>Parroquias a mostrar<select id="parish-result-limit"><option value="5" selected>Primeras 5</option><option value="10">Primeras 10</option></select></label>
