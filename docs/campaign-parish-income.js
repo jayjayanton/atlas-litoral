@@ -370,7 +370,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       minShare:value!==''&&minimum.value!==''?minimum.valueAsNumber/100:0,
       minScore:minScore.valueAsNumber,reference:preferredSource,
       division:group.value,autoDivision:!choiceMade,sharedPoint:linkedPoint,
-      scenario:scoreControls?.readDraft()??scenario,school};
+      scenario:scoreControls?.readDraft()??scenario,school,
+      areaLevel:subdivisionLevel.value,parent:parentSelect.value,zone:zoneSelect.value,
+      minHouseholds:subdivisionMin.valueAsNumber,subdivisionOrder:subdivisionOrder.value};
   }
 
   function queryUrl(query,reference,point,urban) {
@@ -382,6 +384,13 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     else if(query.method==='minimum')params.set('minPuntaje',String(query.minScore));
     params.set('division',urban?'urban':'census');
     if(query.limit===10)params.set('limite','10');
+    if(query.areaLevel!=='parish'){
+      params.set('nivelDesglose',query.areaLevel);
+      params.set('parroquiaDesglose',query.parent);
+      if(query.areaLevel==='sector')params.set('zonaDesglose',query.zone);
+      params.set('minHogares',String(query.minHouseholds));
+      if(query.subdivisionOrder!=='households')params.set('ordenDesglose',query.subdivisionOrder);
+    }
     params.set('origen',point?point.lat+','+point.lon:'');
     params.set('modelo',config.preset);
     if(config.preset==='custom')params.set('pesos',config.weights.join(','));
@@ -426,7 +435,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     }
     const criteria=[preset,query.band===''?'Todos los ingresos':query.label+' al mes'].filter(Boolean).join(' · ')+
       (query.minShare?' · Mínimo de hogares en ese tramo: '+filterNumber.format(query.minShare*100)+' %':'');
-    $('parish-applied-filters').textContent=order+' · '+criteria+' · Hasta '+query.limit+' parroquias';
+    $('parish-applied-filters').textContent=order+' · '+criteria+' · Hasta '+query.limit+
+      (query.areaLevel==='parish'?' parroquias':query.areaLevel==='sector'?' sectores censales':' zonas censales');
     const total=$('parish-household-total');
     total.hidden=query.band==='' || !result.rows.length;
     if(!total.hidden) {
