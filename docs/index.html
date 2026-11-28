@@ -178,6 +178,37 @@
 <label>División de Guayaquil<select id="parish-income-group"><option value="urban">Parroquias urbanas</option><option value="census">Cabecera cantonal del INEC</option></select></label>
 </div>
 <p id="parish-custom-hint" class="mini" hidden>Ingreso mensual del hogar en pasos de $100. El límite inferior está incluido.</p>
+<details id="buyer-school-panel" class="buyer-school-panel"><summary>Perfil del comprador: hipoteca BIESS y presupuesto escolar</summary>
+<p class="mini">El crédito establece un ingreso neto mínimo referencial; no confirma elegibilidad ni que esos hogares vivan en la parroquia. El gasto escolar se calcula por separado después de la cuota hipotecaria. Cambiar estas opciones modifica el componente escolar cuando está activo y pulsas Calcular comparación.</p>
+<div class="parish-income-filters buyer-fields">
+<label>Precio del departamento (USD)<input id="buyer-price" type="number" min="1000" max="10000000" step="100" value="160000"></label>
+<label>Avalúo comercial BIESS (USD) <small>Vacío = precio, como supuesto</small><input id="buyer-appraisal" type="number" min="1000" max="10000000" step="100" placeholder="Usar precio"></label>
+<label>Tipo de financiamiento<select id="buyer-provider"><option value="biess" selected>BIESS · vivienda terminada, noviembre 2026</option><option value="bank">Banco privado · tasa estimada manual</option></select></label>
+<label>Entrada disponible (%)<input id="buyer-down" type="number" min="0" max="99" step="1" value="20"></label>
+<label>Plazo (años)<input id="buyer-years" type="number" min="1" max="30" step="1" value="25"></label>
+<label>Cuota máxima / ingreso neto (%)<input id="buyer-share" type="number" min="1" max="40" step="1" value="30"></label>
+<label id="buyer-bank-rate-field" hidden>Tasa nominal anual banco (%)<input id="buyer-bank-rate" type="number" min="0" max="40" step="0.1" value="8"></label>
+<label>Ingreso neto mensual del hogar (USD) <small>Opcional: vacío = mínimo requerido</small><input id="buyer-household-income" type="number" min="1" max="1000000" step="100" placeholder="Según la cuota hipotecaria"></label>
+</div>
+<div class="buyer-results-wrap"><p id="buyer-finance-status" role="status"></p><div id="buyer-credit-result" aria-live="polite"></div>
+<p class="mini" id="buyer-credit-hint"></p><button type="button" id="buyer-income-use" class="linkbutton">Usar ingreso hipotecario como filtro de hogares</button>
+<p class="mini">El ingreso de ENIGHUR no equivale al ingreso neto elegible para BIESS, por lo que esta transferencia crea un <b>escenario orientativo</b>, no una lista verificada de compradores.</p>
+<p class="mini"><a href="https://www.biess.fin.ec/hipotecarios/vivienda-terminada" rel="noopener noreferrer" target="_blank">Condiciones de vivienda terminada</a> · <a href="https://www.biess.fin.ec/files/ley-transaparencia/tarifario/2026/tarifario/TARIFARIO_noviembre-2026-VF.pdf" rel="noopener noreferrer" target="_blank">Tarifario BIESS noviembre 2026</a></p></div>
+<fieldset class="buyer-school-options"><legend>Escuelas que podrían encajar en el presupuesto familiar</legend>
+<label class="buyer-check"><input id="buyer-enable-schools" type="checkbox" checked> Utilizar solo escuelas compatibles con el presupuesto como componente escolar del puntaje</label>
+<div class="parish-income-filters buyer-fields">
+<label>Estudiantes en el hogar<input id="buyer-children" type="number" min="1" max="10" step="1" value="1"></label>
+<label>Presupuesto educativo del ingreso restante (%)<input id="buyer-school-percent" type="number" min="0" max="100" step="1" value="10"></label>
+<label>Presupuesto escolar total mensual manual (USD) <small>Opcional, reemplaza el porcentaje</small><input id="buyer-manual-tuition" type="number" min="0" max="100000" step="10" placeholder="Calculado automáticamente"></label>
+<label>Pensión mensual mínima (USD)<input id="buyer-school-min" type="number" min="0" max="100000" step="10" value="0"></label>
+<label>Tipo de plantel<select id="buyer-school-type"><option value="all" selected>Fiscal/municipal y particulares con tarifa</option><option value="private">Solo particulares/fiscomisionales con tarifa</option><option value="public">Solo fiscal/municipal</option></select></label>
+<label>Referencia de tarifas<select id="buyer-school-period"><option value="may2026" selected>Mayo 2026 · máximo autorizado</option><option value="coast2627">Costa 2026–2027 · precios publicados</option></select></label>
+<label>Grado de referencia<select id="buyer-school-grade"><option value="4egb" selected>4.º de básica</option><option value="7egb">7.º de básica</option><option value="10egb">10.º de básica</option><option value="1bgu">1.º de bachillerato</option></select></label>
+</div>
+<p class="mini">El radio escolar se toma del «Radio de servicios y lugares» (2, 5 o 10 km). Se estiman planteles próximos al centro representativo de la parroquia, no tiempo de recorrido ni capacidad. Las tarifas máximas autorizadas no equivalen al precio que cobran; planteles sin tarifa quedan sin clasificar.</p>
+</fieldset>
+<div class="buyer-nearby"><h4>Planteles cerca del proyecto</h4><p id="buyer-school-nearby-heading" class="mini">Al calcular se mostrarán planteles con datos pertinentes.</p><ul id="buyer-school-nearby"></ul><a href="#colegiaturas">Consultar precios, fuentes y tarifas escolares del atlas</a></div>
+</details>
 <div class="parish-apply-row"><button type="submit" class="button primary" id="parish-apply">Calcular comparación</button><span class="mini" id="parish-pending" role="status"></span></div>
 </form>
 <details id="buyer-school-panel" class="buyer-school-panel">
