@@ -113,3 +113,14 @@
 #buyer-finance-status:not(:empty){color:#9c354e;font-weight:650}
 #buyer-min-down-use:not([hidden]){display:inline-block;margin:4px 0 8px}
 #buyer-shortest-use{margin:7px 0}
+
+/* Observed professional and modeled household-income pilot, Guayaquil census zones */
+.professional-pilot{margin:16px 0;border:1px solid #c5b9b5;background:#faf8f5;border-radius:6px;padding:8px 13px 13px}
+.professional-pilot>summary{font-weight:700;cursor:pointer;padding:7px 0;color:#533a48}
+.professional-pilot .parish-income-filters{margin:10px 0}
+#profession-pilot-scatter{display:block;width:min(100%,540px);height:auto;aspect-ratio:340/205;border:1px solid #e2d5d3;border-radius:4px;background:#fff;margin:10px auto}
+#profession-pilot-list{list-style:none;padding:0;margin:11px 0;display:grid;gap:6px}
+#profession-pilot-list li{border-bottom:1px solid #e4deda;padding:5px 0 8px;overflow-wrap:anywhere}
+#profession-pilot-list li strong,#profession-pilot-list li small{display:block;font-size:.83rem;line-height:1.4}
+#profession-pilot-list li small{color:#675b61;font-size:.78rem}
+#profession-pilot-status{line-height:1.5}
