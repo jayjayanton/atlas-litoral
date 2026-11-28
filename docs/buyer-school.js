@@ -61,14 +61,21 @@ export function initBuyerSchool({getPoint,onUseIncome}) {
     if(!point || !Number.isFinite(point.lat)||!Number.isFinite(point.lon)){
       output.hidden=true;$('buyer-school-status').textContent='Selecciona un proyecto o marca un punto para comparar colegios cercanos.';return;
     }
+    const minimum=numeric('buyer-school-min');
+    if(!Number.isFinite(minimum)||minimum<0||minimum>p.tuitionBudgetPerChild){
+      output.hidden=true;
+      $('buyer-school-status').textContent='La tarifa mínima debe ser mayor o igual a cero y no superar el presupuesto escolar por hijo.';
+      return;
+    }
     const budget=compareSchoolBudgets({schools,fees,point,period:$('buyer-fee-period').value,
       grade:$('buyer-school-grade').value,radiusKm:numeric('buyer-school-radius'),
-      maxPerChild:p.tuitionBudgetPerChild,kind:$('buyer-school-kind').value});
+      minPerChild:minimum,maxPerChild:p.tuitionBudgetPerChild,kind:$('buyer-school-kind').value});
     const choices=[...budget.affordable,...budget.fiscal].sort((a,b)=>a.km-b.km||a.name.localeCompare(b.name,'es'));
     $('buyer-school-status').textContent=point.name+' · '+integer.format(budget.nearby)+
       ' planteles del tipo elegido dentro del radio: '+integer.format(budget.fiscal.length)+' fiscales, '+
       integer.format(budget.affordable.length)+' particulares/fiscomisionales con tarifa compatible, '+
-      integer.format(budget.tooExpensive)+' por encima del presupuesto y '+integer.format(budget.unpriced)+
+      integer.format(budget.tooExpensive)+' por encima del presupuesto, '+integer.format(budget.belowRange)+
+      ' por debajo de la tarifa mínima y '+integer.format(budget.unpriced)+
       ' sin tarifa comparable. No se excluyen por falta de información de precio.';
     const periodLabel=$('buyer-fee-period').selectedOptions[0]?.textContent;
     $('buyer-school-prices-note').textContent='Se muestran hasta 10 planteles por cercanía, con tarifa para el grado seleccionado. '+
