@@ -41,9 +41,11 @@ test('reconstruct zone affordability without duplicating household bases and ran
   assert.ok(Math.abs(zone.estimatedHouseholds-(100*.02+60*.18))<1e-10);
   assert.equal(zone.rings.length,2);
   assert.equal(zone.points.length,2);
-  const results=rankSubdivisions(result.rows,{method:'buyer',limit:10});
-  assert.deepEqual(results.rows.map(r=>r.code),['090150002','090150001']);
-  assert.equal(results.matchedCount,2);
+  const total=rankSubdivisions(result.rows,{method:'buyer',limit:10,order:'households'});
+  assert.deepEqual(total.rows.map(r=>r.code),['090150001','090150002']);
+  const concentration=rankSubdivisions(result.rows,{method:'buyer',limit:10,order:'share'});
+  assert.deepEqual(concentration.rows.map(r=>r.code),['090150002','090150001']);
+  assert.equal(total.matchedCount,2);
 });
 test('sector drilldown uses only the specified zone, excludes undersized sectors and remains anchored to census interior points',()=>{
   const short=query('sector');
