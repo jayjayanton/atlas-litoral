@@ -8,6 +8,8 @@ import {criterionNames, weightShares} from './suitability-model.js';
 import {incomeRangeProvinces} from './income-range.js';
 import {incomeBandLabels} from './income-map.js';
 import {groupMunicipalParishes} from './parishes.js';
+import {zoneCodesFor,subdivisionRowsFromZones,rankSubdivisions,subdivisionFeature} from './subdivision-income.js';
+import {buildLocalGrid,scoreSubdivisions} from './subdivision-suitability.js';
 import {schoolCatalog,budgetedSchoolScores} from './school-targeting.js';
 import {initBuyerSchoolControls} from './school-finance-ui.js';
 import {suggestedIncomeFloor} from './mortgage-scenario.js';
@@ -121,6 +123,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   const share=$('parish-share-query'), useCampaignPoint=$('parish-use-campaign-point');
   const cantonByCode=new Map(cantons.map(f=>[f.properties.code,f.properties]));
   const resultLimit=$('parish-result-limit');
+  const subdivisionLevel=$('parish-area-level'), parentSelect=$('parish-parent-select');
+  const zoneSelect=$('parish-zone-select'), subdivisionMin=$('parish-min-households');
+  const subdivisionOrder=$('parish-subdivision-order');
   const urbanSeat=parishes?.find(f=>f.properties.code==='090150');
   const drawMap=initParishMap(), files=new Map();
   const form=$('parish-query-form'), pending=$('parish-pending'), appliedBox=$('parish-applied');
@@ -132,6 +137,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   let applied, dirty=false, needsRender=false, committing=false, revision=0;
   let previousRanking=null;
   let sourceGroup, preferredSource='', optionsRevision=0, lastNearbyBand='1';
+  let urbanSubdivisionParishes=null, parentChosen=false, subdivisionPointIndex=null;
+  let fineGridCache=null, fineGridPromise=null, mappedLevel='parish';
   const buyer=initBuyerSchoolControls({onChange:()=>pendingChanges(),onUseIncome:floor=>{
     method.value='target';band.value='range';lower.value=String(floor);upper.value='100000';
     updateInputs();pendingChanges('Ingreso objetivo aproximado cargado. Pulsa Calcular comparación.');
