@@ -497,6 +497,94 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     onApplyIncome?.(query.band===''?null:{label:query.label,band:bandIndex,provinces});
   }
 
+  async function calculateSubdivisions({query,point,provinces,bandIndex,rawSchools,rawFees,ticket}) {
+    const parent=query.parent,level=query.areaLevel;
+    if(!parent||!zoneCodesFor(parent,sectorIndex).length)
+      throw Error('No hay zonas censales para esta parroquia.');
+    const zones=level==='sector'?[query.zone]:zoneCodesFor(parent,sectorIndex);
+    if(zones.some(z=>!sectorIndex?.zones?.[z]||!z.startsWith(parent.startsWith('gye-')?'090150':parent)))
+      throw Error('La zona censal debe pertenecer a la parroquia.');
+    const filenames=[...new Set(zones.map(z=>sectorIndex.zones[z][0]))];
+    const [payloads,pointsPayload,municipalPayload]=await Promise.all([
+      Promise.all(filenames.map(file=>load('sectors/'+file))),
+      subdivisionPointIndex?null:load('campaign-residents.json.gz'),
+      parent.startsWith('gye-')?load('guayaquil-urban.json'):null
+    ]);
+    if(ticket!==revision)return null;
+    if(!subdivisionPointIndex)subdivisionPointIndex=new Map(pointsPayload.sectors.map(([id,lat,lon])=>
+      [id,{lat,lon}]));
+    const blocks={};
+    for(const [i,file] of filenames.entries())for(const z of zones)
+      if(sectorIndex.zones[z][0]===file&&payloads[i][z])blocks[z]=payloads[i][z];
+    const municipality=parent.startsWith('gye-')?
+      groupMunicipalParishes(municipalPayload.features).find(f=>f.properties.code===parent):null;
+    const base=subdivisionRowsFromZones({blocks,zones,parent,level,zone:query.zone,
+      index:sectorIndex,innerPoints:subdivisionPointIndex,municipal:municipality,
+      band:bandIndex,provinces,minHouseholds:query.minHouseholds,point});
+    const needsModel=needsScores(query.method);
+    let rows=base.rows;
+    if(needsModel){
+      fineGridPromise??=Promise.all([
+        load('infra/grid.json'),load('infra/density.json'),
+        load('infra/amenity-distances.json.gz')
+      ]).then(([grid,density,amenities])=>buildLocalGrid(grid,density,amenities))
+        .catch(error=>{fineGridPromise=null;throw error;});
+      fineGridCache=await fineGridPromise;
+      if(ticket!==revision)return null;
+      const sites=query.school?.enabled&&query.scenario.weights[0]>0?
+        schoolCatalog(rawSchools,rawFees,query.school):null;
+      rows=scoreSubdivisions(rows,query.scenario,fineGridCache,sites?{
+        ...query.school,sites
+      }:null);
+    }
+    const result=rankSubdivisions(rows,{method:query.method,minShare:query.minShare,
+      minScore:query.minScore,limit:query.limit,order:query.subdivisionOrder});
+    const parentFeature=municipality||parishes.find(f=>f.properties.code===parent);
+    const features=result.rows.map(subdivisionFeature).filter(Boolean);
+    if(features.length!==result.rows.length)throw Error('No se pudieron reconstruir algunos límites censales.');
+    return {result,features,parentFeature,base};
+  }
+
+  function showSubdivisionRows(response,query,point) {
+    const {result,features,parentFeature,base}=response;
+    const buttons=new Map(),isScore=needsScores(query.method);
+    const kind=query.areaLevel==='sector'?'sectores':'zonas';
+    list.setAttribute('aria-label','Subdivisiones por ingreso estimado y aptitud');
+    list.replaceChildren(...result.rows.map((row,i)=>{
+      const li=document.createElement('li'),button=document.createElement('button');
+      button.type='button';button.setAttribute('aria-controls','parish-income-map');
+      const headline=element('strong',(i+1)+'. '+row.name);
+      const target=element('b',query.method==='buyer'?'Ingreso objetivo '+percent.format(row.share):
+        isScore?'Prioridad '+scoreText(row.priority):'Cercanía');
+      if(isScore)target.className='parish-result-score';
+      button.append(headline,target);
+      button.append(element('small',percent.format(row.share)+' · ≈ '+
+        integer.format(Math.round(row.estimatedHouseholds))+' de '+
+        integer.format(row.eligibleHouseholds)+' hogares estimados en este tramo'));
+      if(isScore)button.append(element('small','Aptitud local aproximada '+scoreText(row.score)+
+        ' · '+row.validCells+' de '+row.cells+' muestras cercanas de la malla de 500 m'));
+      if(row.eligibleSchools!=null)button.append(element('small','Escuelas compatibles en muestras de proximidad: '+row.eligibleSchools));
+      if(row.distanceKm!=null)button.append(element('small','Punto de referencia a ≈ '+distance.format(row.distanceKm)+' km en línea recta'));
+      buttons.set(row.code,button);li.append(button);return li;
+    }));
+    const estimated=result.rows.reduce((n,row)=>n+row.estimatedHouseholds,0);
+    const homes=result.rows.reduce((n,row)=>n+row.eligibleHouseholds,0);
+    $('parish-household-total').hidden=!result.rows.length;
+    if(result.rows.length)$('parish-household-total').textContent='≈ '+integer.format(Math.round(estimated))+
+      ' hogares estimados en el tramo, de '+integer.format(homes)+' hogares en las '+result.rows.length+
+      ' subdivisiones mostradas. Los sectores se cuentan una sola vez.';
+    $('parish-income-status').textContent=result.rows.length+' '+kind+' de '+
+      integer.format(result.matchedCount)+' coincidencias · '+base.discarded+
+      ' excluidos por mínimo de '+integer.format(query.minHouseholds)+
+      ' hogares o falta de datos; '+integer.format(base.rawSectors)+' sectores censales examinados. '+
+      'El ingreso se estima por composición de edades, NO por salarios medidos en el sector. '+
+      (isScore?'La aptitud usa muestras de una malla de 500 m, no mediciones exactas a nivel de sector.':'');
+    output.hidden=false;
+    drawMap({point,rows:result.rows,areas:features,
+      backgroundAreas:parentFeature?[parentFeature]:features,
+      urban:query.areaLevel+'|'+query.parent+'|'+query.zone,reference:null,rowButtons:buttons,method:query.method});
+  }
+
   async function calculate(query) {
     const ticket=++revision;
     needsRender=false;
