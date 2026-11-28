@@ -2,6 +2,7 @@ import {distanceKm} from './model.js';
 import {ownership} from './access-model.js';
 
 export const criterionKeys = ['school', 'hospital', 'road', 'shopping', 'city', 'tourism'];
+export const criterionNames = ['Escuelas', 'Hospitales', 'Vías principales', 'Centros comerciales', 'Centros urbanos', 'Atractivos turísticos'];
 export const presets = {
   balanced: [33, 33, 33, 0, 0, 0],
   school: [60, 20, 20, 0, 0, 0],

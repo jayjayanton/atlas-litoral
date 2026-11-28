@@ -420,6 +420,51 @@ def check_province_targeting(page):
     expect(provinces).to_have_text(expected, use_inner_text=True)
     expect(parish).to_contain_text("García Moreno")
 
+    # Hold the project and income fixed while changing custom access weights.
+    limit = page.locator("#parish-result-limit")
+    names = page.locator("#parish-income-list button strong")
+    expect(limit).to_have_value("5")
+    preset.select_option("balanced")
+    page.locator("#parish-suit-adjust > summary").click()
+    school = page.locator("#parish-suit-w-0")
+    hospital = page.locator("#parish-suit-w-1")
+    school.fill("70")
+    hospital.fill("10")
+    page.locator("#parish-suit-w-2").fill("20")
+    expect(preset).to_have_value("custom")
+    apply.click()
+    expect(names).to_have_count(5)
+    expect(names.first).to_contain_text("García Moreno")
+    expect(page.locator("#parish-income-list button").first).to_contain_text("6,74 / 100")
+    first_five = names.all_inner_texts()
+    province_totals = provinces.all_inner_texts()
+    limit.select_option("10")
+    expect(names).to_have_text(first_five)
+    apply.click()
+    expect(names).to_have_count(10)
+    expect(page.locator("#parish-income-status")).to_contain_text("10 parroquias")
+    expect(page.locator("#parish-income-map .parish-income-number")).to_have_count(10)
+    assert names.all_inner_texts()[:5] == first_five
+    expect(provinces).to_have_text(province_totals, use_inner_text=True)
+
+    school.fill("10")
+    hospital.fill("70")
+    expect(names.first).to_contain_text("García Moreno")
+    apply.click()
+    expect(names.first).to_contain_text("Urdaneta")
+    expect(page.locator("#parish-income-list button").first).to_contain_text("6,8 / 100")
+    expect(band).to_have_value("4")
+    expanded = names.all_inner_texts()
+    assert len(expanded) == 10 and expanded[:5] != first_five
+    page.locator("#parish-share-query").click()
+    url = page.locator("#share-url").input_value()
+    query = parse_qs(urlsplit(url).query)
+    assert query["limite"] == ["10"] and query["tramo"] == ["4"]
+    assert query["pesos"] == ["10,70,20,0,0,0"]
+    page.goto(url, wait_until="domcontentloaded")
+    expect(limit).to_have_value("10")
+    expect(names).to_have_text(expanded)
+
     # Empty parish matches still show both province estimates for this band.
     mode.select_option("minimum")
     page.locator("#parish-score-min").fill("100")

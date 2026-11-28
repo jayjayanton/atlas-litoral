@@ -152,7 +152,7 @@ test('regional score thresholds support exact endpoints, income intersections an
   assert.equal(run({band:0,minShare:.3,minScore:100,households,provinces:refs}).maxScore,80);
 });
 
-test('the VELIN marketing ranking responds independently to the selected income band and scoring preset', () => {
+function velinCampaignQuery() {
   const inputs={
     method:'target',point:read('buildings.json')[0],parishes:read('parishes.json').features,
     households:read('parish-income-households.json'),provinces:read('sectors/index.json').provinces,
@@ -160,8 +160,13 @@ test('the VELIN marketing ranking responds independently to the selected income 
     urbanHouseholds:read('guayaquil-urban-households.json').households
   };
   const grid=JSON.parse(gunzipSync(readFileSync(new URL('infra/parish-suitability.json.gz',data))));
-  const run=(band,weights,overrides={})=>queryCampaignParishes({...inputs,band,
-    scores:scoreParishes(grid,{weights,radius:5,scope:'all',limit:3}),...overrides}).rows;
+  return (band,weights,overrides={})=>queryCampaignParishes({...inputs,band,
+    scores:scoreParishes(grid,{weights,radius:5,scope:'all',limit:3}),...overrides});
+}
+
+test('the VELIN marketing ranking responds independently to the selected income band and scoring preset', () => {
+  const query=velinCampaignQuery();
+  const run=(...args)=>query(...args).rows;
   const low=run(0,presets.tourism), high=run(4,presets.tourism), balanced=run(4,presets.balanced);
   assert.equal(low[0].name,'SALINAS');
   assert.equal(high[0].name,'GARCÍA MORENO');
@@ -170,6 +175,23 @@ test('the VELIN marketing ranking responds independently to the selected income 
   assert.equal(run(4,presets.tourism,{method:'nearby'})[0].name,'TARQUI');
   assert.equal(run(4,presets.tourism,{method:'minimum',minScore:80})[0].name,'GARCÍA MORENO');
   assert.ok(run(null,presets.tourism).every(row=>row.priority===row.score));
+});
+
+test('VELIN $2,000+ custom weights rank the full catalog before applying the top five or ten limit', () => {
+  const query=velinCampaignQuery();
+  for (const [weights,leader,tenth] of [
+    [[60,10,10,0,5,15],'GARCÍA MORENO','SALINAS'],
+    [[10,60,10,0,5,15],'URDANETA','LA LIBERTAD']
+  ]) {
+    const five=query(4,weights,{limit:5}), ten=query(4,weights,{limit:10});
+    assert.equal(ten.matchedCount,72);
+    assert.deepEqual(five,{...ten,rows:ten.rows.slice(0,5)});
+    assert.equal(ten.rows.length,10);
+    assert.equal(ten.rows[0].name,leader);
+    assert.equal(ten.rows.at(-1).name,tenth);
+    assert.deepEqual(query(4,weights),five);
+    assert.deepEqual(query(4,weights,{limit:100}),five);
+  }
 });
 
 test('score similarity uses the income concentration only after an exact tie in score difference', () => {

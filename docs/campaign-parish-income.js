@@ -4,6 +4,7 @@ import {queryCampaignParishes} from './parish-income.js';
 import {compareCampaignProvinces} from './campaign-provinces.js';
 import {readCompressedJSON} from './compressed-json.js';
 import {scoreParishes} from './parish-suitability.js';
+import {criterionNames, weightShares} from './suitability-model.js';
 import {incomeRangeProvinces} from './income-range.js';
 import {incomeBandLabels} from './income-map.js';
 import {groupMunicipalParishes} from './parishes.js';
@@ -113,7 +114,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   const minimum=$('parish-income-min'), status=$('parish-income-status'), output=$('parish-income-results');
   const retry=$('parish-income-retry'), list=$('parish-income-list'), urbanNote=$('parish-income-urban-note');
   const share=$('parish-share-query'), useCampaignPoint=$('parish-use-campaign-point');
-  const names=new Map(cantons.map(f=>[f.properties.code,f.properties.name]));
+  const cantonByCode=new Map(cantons.map(f=>[f.properties.code,f.properties]));
+  const resultLimit=$('parish-result-limit');
   const urbanSeat=parishes?.find(f=>f.properties.code==='090150');
   const drawMap=initParishMap(), files=new Map();
   const form=$('parish-query-form'), pending=$('parish-pending'), appliedBox=$('parish-applied');
@@ -177,7 +179,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       const areas=urban?[...(parishes||[]).filter(f=>f.properties.code!=='090150'),...urbanParishes]:[...(parishes||[])];
       areas.sort((a,b)=>a.properties.name.localeCompare(b.properties.name,'es'));
       source.replaceChildren(new Option(first,''),...areas.map(f=>new Option(
-        titleCase(f.properties.name)+' · '+f.properties.kind+' · '+(names.get(f.properties.canton)||f.properties.canton),f.properties.code)));
+        titleCase(f.properties.name)+' · '+f.properties.kind+' · '+(cantonByCode.get(f.properties.canton)?.name||f.properties.canton),f.properties.code)));
       preferredSource=areas.some(f=>f.properties.code===preferredSource)?preferredSource:'';
       source.value=preferredSource;sourceGroup=urban;
     } catch {
@@ -193,8 +195,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       button.type='button';button.setAttribute('aria-controls','parish-income-map');
       const value=element('b',usesPriority(query)?'Prioridad '+scoreText(row.priority):scored?scoreText(row.score):percent.format(row.share));
       if(scored)value.className='parish-result-score';
+      const canton=cantonByCode.get(row.canton);
       button.append(element('strong',(i+1)+'. '+titleCase(row.name)),value,
-        element('small',row.kind+' · '+titleCase(names.get(row.canton)||row.canton)));
+        element('small',[row.kind,titleCase(canton?.name||row.canton),canton?.province].filter(Boolean).join(' · ')));
       if(row.share!=null) {
         const income=element('small',(scored?percent.format(row.share)+' · ':'')+
           '≈ '+integer.format(Math.round(row.estimatedHouseholds))+' de '+integer.format(row.eligibleHouseholds)+' hogares en la base de estimación');
@@ -237,7 +240,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
 
   function readDraft() {
     const value=band.value, custom=value==='range';
-    return {method:method.value, band:value, lower:lower.valueAsNumber, upper:upper.valueAsNumber,
+    return {method:method.value, limit:Number(resultLimit.value), band:value, lower:lower.valueAsNumber, upper:upper.valueAsNumber,
       label:custom?'$'+integer.format(lower.valueAsNumber)+' a menos de $'+integer.format(upper.valueAsNumber):
         value===''?'Todos los tramos':band.selectedOptions[0]?.textContent,
       minShare:value!=='' && minimum.value!==''?minimum.valueAsNumber/100:0, minScore:minScore.valueAsNumber,
@@ -253,6 +256,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     if(reference)params.set('referencia',reference.code);
     else if(query.method==='minimum')params.set('minPuntaje',String(query.minScore));
     params.set('division',urban?'urban':'census');
+    if(query.limit===10)params.set('limite','10');
     params.set('origen',point?point.lat+','+point.lon:'');
     params.set('modelo',config.preset);
     if(config.preset==='custom')params.set('pesos',config.weights.join(','));
@@ -268,10 +272,13 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   function showApplied(query,result,point) {
     const order=query.method==='similar'?'Diferencia de aptitud con '+titleCase(result.reference?.name||'la referencia'):
       query.method==='minimum'?'Aptitud de '+filterNumber.format(query.minScore)+' o más':query.method==='target'?'Prioridad de campaña':'Cercanía a '+(point?.name||'la ubicación');
-    const preset=query.method==='nearby'?'':Array.from($('parish-suit-preset').options).find(o=>o.value===query.scenario.preset)?.text;
+    let preset=query.method==='nearby'?'':Array.from($('parish-suit-preset').options).find(o=>o.value===query.scenario.preset)?.text;
+    if(query.method!=='nearby' && query.scenario.preset==='custom') {
+      preset=weightShares(query.scenario.weights).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(', ');
+    }
     const criteria=[preset,query.band===''?'Todos los ingresos':query.label+' al mes'].filter(Boolean).join(' · ')+
       (query.minShare?' · Mínimo de hogares en ese tramo: '+filterNumber.format(query.minShare*100)+' %':'');
-    $('parish-applied-filters').textContent=order+' · '+criteria;
+    $('parish-applied-filters').textContent=order+' · '+criteria+' · Hasta '+query.limit+' parroquias';
     const total=$('parish-household-total');
     total.hidden=query.band==='' || !result.rows.length;
     if(!total.hidden) {
@@ -376,7 +383,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       const provinces=custom?incomeRangeProvinces(distribution,query.lower,query.upper):sectorIndex?.provinces;
       const bandIndex=useIncome?(custom?0:Number(query.band)):null;
       const result=queryCampaignParishes({point,method:query.method,referenceCode:query.reference,band:bandIndex,
-        minShare:query.minShare,minScore:query.minScore,parishes,households,provinces,
+        minShare:query.minShare,minScore:query.minScore,limit:query.limit,parishes,households,provinces,
         urbanParishes,urbanHouseholds:urban?counts?.households:undefined,scores});
       clearResult();
       urbanNote.hidden=!urban||!useIncome;
@@ -460,6 +467,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   const hasLinkedQuery=location.hash==='#'+panel.id && Object.hasOwn(searchModes,queryParams.get('comparar'));
   if(hasLinkedQuery) {
     method.value=searchModes[queryParams.get('comparar')];
+    resultLimit.value=queryParams.get('limite')==='10'?'10':'5';
     if(['urban','census'].includes(queryParams.get('division'))){group.value=queryParams.get('division');choiceMade=true;}
     if(method.value==='similar')preferredSource=queryParams.get('referencia')||'';
     if(queryParams.has('origen')) {

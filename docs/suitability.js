@@ -1,7 +1,7 @@
 import {initSiteView} from './site-view.js';
 import {surfaceLegend} from './score-surface.js';
 import {
-  buildDensityGrid, countInRadius, criterionKeys, presets,
+  buildDensityGrid, countInRadius, criterionKeys, criterionNames, presets,
   suitabilityFactors, weightedSuitability, weightShares
 } from './suitability-model.js';
 import {distanceKm} from './model.js';
@@ -11,7 +11,6 @@ const labels = [
   'Densidad de escuelas', 'Densidad de hospitales', 'Cercanía a vías principales',
   'Cercanía a centros comerciales', 'Cercanía a centros urbanos', 'Cercanía a atractivos turísticos'
 ];
-const names = ['Escuelas', 'Hospitales', 'Vías principales', 'Centros comerciales', 'Centros urbanos', 'Atractivos turísticos'];
 const storageKey = 'atlasLitoral.suitability.v2';
 const number = new Intl.NumberFormat('es-EC', {maximumFractionDigits:2});
 const scoreFormat = new Intl.NumberFormat('es-EC', {maximumFractionDigits:1});
@@ -252,7 +251,7 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
       if (valid) {
         const terms = factors(s,h,near.road?.km,[near.shopping?.km,near.city?.km,near.tourism?.km]);
         value = weightedSuitability(terms, weights);
-        parts = names.flatMap((label,i) => {
+        parts = criterionNames.flatMap((label,i) => {
           if (!weights[i]) return [];
           return [label+' · '+show(100*shares[i])+' % del peso · '+
             (Number.isFinite(terms[i]) ? showScore(100*shares[i]*terms[i])+' puntos' : 'sin dato')];

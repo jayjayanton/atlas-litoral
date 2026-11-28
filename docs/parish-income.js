@@ -38,7 +38,7 @@ function incomeForArea(counts, refs, band) {
     unknownHouseholds:counts[4], totalHouseholds:eligibleHouseholds+counts[4]};
 }
 
-export function queryCampaignParishes({point, method='nearby', referenceCode='', band, minShare=0, minScore=0,
+export function queryCampaignParishes({point, method='nearby', referenceCode='', band, minShare=0, minScore=0, limit=5,
                                        parishes, households, provinces, urbanParishes, urbanHouseholds, scores}) {
   const result = {rows:[], reference:null, scoredCount:0, matchedCount:0, maxScore:null};
   const useIncome = band!=null;
@@ -95,11 +95,11 @@ export function queryCampaignParishes({point, method='nearby', referenceCode='',
   else if (method==='target' || method==='minimum') matches.sort((a,b)=>b.priority-a.priority || byLocation(a,b));
   else matches.sort(byLocation);
   result.matchedCount=matches.length;
-  result.rows=matches.slice(0,5);
+  result.rows=matches.slice(0,limit===10?10:5);
   return result;
 }
 
-// Existing callers consume the five nearest income results as a list.
+// Existing callers consume the nearest income results as a list.
 export function nearbyParishIncome(options) {
   return queryCampaignParishes({...options,method:'nearby'}).rows;
 }
