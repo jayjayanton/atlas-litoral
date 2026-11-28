@@ -11,24 +11,45 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify tabulation archive structure without publishing personal records
+      - name: Inspect full-census CSV column names using a 64 KB HTTP range
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 2 --max-time 60 -o /tmp/ocupacion.zip 'https://raw.githubusercontent.com/Yachssiton/Econometria_CensoEcu2022/main/2022_CPV_Trabajo_CSV.zip'
+          URL='https://zenodo.org/records/20943520/files/CPV_Poblaci%C3%B3n_2022_Nacional.csv?download=1'
+          curl -fLsS --retry 1 --connect-timeout 15 --max-time 75 --max-filesize 400000 \
+            -r 0-65535 -D /tmp/headers -o /tmp/slice.csv "$URL" || true
+          echo 'RESPONSE_HEADERS'
+          grep -Ei '^(HTTP|content-range|content-type|content-length|accept-ranges):' /tmp/headers | tail -18 || true
           python - <<'PY'
-          import zipfile,io,csv,os,json
-          fn='/tmp/ocupacion.zip'
-          z=zipfile.ZipFile(fn)
-          print('ARCHIVE_BYTES',os.path.getsize(fn))
-          print('FILE_COUNT',len(z.infolist()))
-          for x in z.infolist():
-              print('FILE',json.dumps({'name':x.filename,'uncompressed_bytes':x.file_size,'compressed_bytes':x.compress_size},ensure_ascii=False))
-              if x.file_size>20000000 or x.is_dir():continue
-              if x.filename.lower().endswith('.csv'):
-                  with z.open(x) as f:
-                      sample=f.read(min(12000,x.file_size)).decode('utf-8-sig',errors='replace')
-                  for line in sample.splitlines()[:4]:print('FIRST_LINE',json.dumps(line[:2000],ensure_ascii=False))
-              elif x.filename.lower().endswith(('.xls','.xlsx','.txt')):
-                  print('NON_CSV',x.filename)
+          import os,csv,json
+          f='/tmp/slice.csv'
+          if not os.path.isfile(f):
+              print('RANGE_NOT_AVAILABLE')
+          else:
+              b=open(f,'rb').read()
+              print('SLICE_BYTES',len(b))
+              print('FIRST_BYTES',repr(b[:130]))
+              try:
+                  lines=b.decode('utf-8-sig').splitlines()
+                  header=next(csv.reader(lines))
+                  print('COLUMNS',json.dumps(header,ensure_ascii=False)[:10000])
+                  for field in ['I01','I02','I03','I04','I05','GRUPO1','RAMA1','CONDACT1','CONDACTI']:
+                      print('HAS_COLUMN',field,field in header)
+                  print('FIRST_DATA_COUNT',len(lines)-1)
+              except Exception as e:
+                  print('PARSE_ERROR',str(e))
+          PY
+      - name: Audit GitHub mirror labor tabulations geographic level
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 2 --max-time 45 -o /tmp/ocupacion.zip 'https://raw.githubusercontent.com/Yachssiton/Econometria_CensoEcu2022/main/2022_CPV_Trabajo_CSV.zip'
+          python - <<'PY'
+          import zipfile,io,csv
+          z=zipfile.ZipFile('/tmp/ocupacion.zip')
+          for fn in ['5.1.csv','6.1.csv']:
+              rows=list(csv.reader(io.TextIOWrapper(z.open(fn),encoding='latin-1')))
+              print('TABULATION',fn)
+              for row in rows[:14]:
+                  print('ROW',repr(row[:20]))
           PY
