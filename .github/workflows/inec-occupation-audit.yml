@@ -11,35 +11,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Identify CONDACT1 occupation coding in actual Census 2022 CSV
+      - name: Extract Guayaquil CANTON labor tabulations for independent reconciliation
         shell: bash
         run: |
           set -euo pipefail
+          curl -fLsS --retry 2 --max-time 45 -o /tmp/t.zip 'https://raw.githubusercontent.com/Yachssiton/Econometria_CensoEcu2022/main/2022_CPV_Trabajo_CSV.zip'
           python - <<'PY'
-          import subprocess,io,csv,collections,re
-          u='https://zenodo.org/records/20943520/files/CPV_Poblaci%C3%B3n_2022_Nacional.csv?download=1'
-          def part(start,end):
-              subprocess.run(['curl','-fsSL','--retry','1','--max-time','50',
-                '-r',f'{start}-{end}','-D','/tmp/head','-o','/tmp/part',u],check=True)
-              h=open('/tmp/head').read()
-              assert re.search('content-range:\\s*bytes',h,re.I),h
-              return open('/tmp/part','rb').read()
-          header=next(csv.reader(io.StringIO(part(0,12000).decode('utf-8-sig').splitlines()[0]),delimiter=';'))
-          ix={x:header.index(x) for x in ['I01','I02','I03','I04','I05','CONDACT1','GRUPO1','RAMA1','P03']}
-          samples=collections.Counter()
-          example=collections.defaultdict(list)
-          for fraction in [.27,.29,.30,.32,.34,.36]:
-              start=int(fraction*4592252752)
-              data=part(start,start+100000)
-              for line in data.split(b'\n')[1:-1]:
-                  fields=next(csv.reader([line.decode('utf-8',errors='replace')],delimiter=';'),[])
-                  if len(fields)<=max(ix.values()):continue
-                  if fields[ix['I01']]!='09' or fields[ix['I02']]!='01' or fields[ix['I03']]!='50':continue
-                  c=fields[ix['CONDACT1']];g=fields[ix['GRUPO1']]
-                  samples[(c, bool(g and g!='99'))]+=1
-                  if len(example[c])<4:
-                      example[c].append({'age':fields[ix['P03']],'group':g,'industry':fields[ix['RAMA1']],
-                          'zone':fields[ix['I04']]})
-          print('CONDACT1_OCCUPATION_CROSSTAB',dict((str(k),v) for k,v in samples.items()))
-          print('CONDACT1_EXAMPLES',dict(example))
+          import csv,zipfile,io,json
+          z=zipfile.ZipFile('/tmp/t.zip')
+          for f in ['5.1.csv','6.1.csv']:
+              rows=list(csv.reader(io.TextIOWrapper(z.open(f),encoding='cp1252')))
+              print('TABLE',f,'COUNT',len(rows))
+              for i,r in enumerate(rows):
+                  if any('GUAYAQUIL' in x.upper() for x in r[:5]):
+                      print('GUAYAQUIL',i,json.dumps(r,ensure_ascii=False)[:1600])
+                      if i<15:break
+              print('TOTAL_GUAYAQUIL_ROWS',sum(any('GUAYAQUIL' in x.upper() for x in r[:5]) for r in rows))
           PY
