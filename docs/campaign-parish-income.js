@@ -10,6 +10,7 @@ import {incomeBandLabels} from './income-map.js';
 import {groupMunicipalParishes} from './parishes.js';
 import {schoolCatalog,budgetedSchoolScores} from './school-targeting.js';
 import {initBuyerSchoolControls} from './school-finance-ui.js';
+import {suggestedIncomeFloor} from './mortgage-scenario.js';
 
 const $ = id => document.getElementById(id);
 const integer = new Intl.NumberFormat('es-EC');
@@ -18,8 +19,10 @@ const distance = new Intl.NumberFormat('es-EC',{maximumFractionDigits:1});
 const points = new Intl.NumberFormat('es-EC',{maximumFractionDigits:2});
 const filterNumber = new Intl.NumberFormat('es-EC',{maximumFractionDigits:12});
 const scoreText = score => points.format(score)+' / 100';
-const searchModes = {prioridad:'target', similares:'similar', puntaje:'minimum'};
-const usesPriority = query => ['target','minimum'].includes(query.method) && query.band!=='';
+const searchModes = {prioridad:'target', similares:'similar', puntaje:'minimum', finanzas:'buyer', finanzasAptitud:'buyer-suitability'};
+const needsScores = method => !['nearby','buyer'].includes(method);
+const autoBuyer = method => ['buyer','buyer-suitability'].includes(method);
+const usesPriority = query => ['target','minimum','buyer','buyer-suitability'].includes(query.method) && query.band!=='';
 const cellsText = row => (row.validCells===row.cells ? integer.format(row.validCells) : integer.format(row.validCells)+' de '+integer.format(row.cells))+(row.cells===1?' celda de 500 m':' celdas de 500 m');
 const titleCase = text => text.toLocaleLowerCase('es')
   .replace(/(^|[\s(])\p{L}/gu, initial => initial.toLocaleUpperCase('es'))
@@ -149,29 +152,36 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   }
 
   function updateInputs() {
-    const scored=method.value!=='nearby';
+    const scored=needsScores(method.value),fromMortgage=autoBuyer(method.value);
     const point=pointFor(method.value,linkedPoint);
-    if(scored) {
+    if(method.value!=='nearby') {
       if(!band.contains(allIncomes))band.insertBefore(allIncomes,band.firstChild);
     } else {
       if(band.value==='')band.value=lastNearbyBand;
       allIncomes.remove();
     }
-    // A chosen income range also works when switching back to distance order.
-    if(sectorIndex && !band.contains(customIncome))band.append(customIncome);
+    if(sectorIndex&&!band.contains(customIncome))band.append(customIncome);
     const custom=band.value==='range';
     $('parish-score-settings').hidden=!scored;
+    $('parish-manual-income-field').hidden=fromMortgage;
+    const mortgageState=buyer.readDraft(),floor=suggestedIncomeFloor(mortgageState.quote);
+    $('parish-buyer-income-info').hidden=!fromMortgage;
+    if(fromMortgage)$('parish-buyer-income-info').textContent=floor!==null&&floor<100000?
+      'Filtro automático estimado: hogares con ingreso monetario desde $'+integer.format(floor)+
+      ' por mes, derivado de la cuota hipotecaria. ENIGHUR no confirma la aprobación de un crédito.':
+      'No hay financiación válida o el ingreso está fuera del rango estadístico. Revisa el perfil del comprador.';
     $('parish-score-source-field').hidden=method.value!=='similar';
     $('parish-score-min-field').hidden=method.value!=='minimum';
-    $('parish-income-min-field').hidden=band.value==='';
-    $('parish-income-lower-field').hidden=$('parish-income-upper-field').hidden=$('parish-custom-hint').hidden=!custom;
-    useCampaignPoint.hidden=!scored || linkedPoint===undefined || !campaignPoint ||
-      (point?.lat===campaignPoint.lat && point?.lon===campaignPoint.lon);
-    if(!choiceMade)group.value=point ?
-      (urbanSeat && featureAt([urbanSeat],point.lat,point.lon)?'urban':'census') : (scored?'urban':'census');
+    $('parish-income-min-field').hidden=band.value===''&&!fromMortgage;
+    $('parish-income-lower-field').hidden=$('parish-income-upper-field').hidden=$('parish-custom-hint').hidden=!custom||fromMortgage;
+    useCampaignPoint.hidden=method.value==='nearby'||linkedPoint===undefined||!campaignPoint||
+      (point?.lat===campaignPoint.lat&&point?.lon===campaignPoint.lon);
+    if(!choiceMade)group.value=point?
+      (urbanSeat&&featureAt([urbanSeat],point.lat,point.lon)?'urban':'census'):
+      (method.value!=='nearby'?'urban':'census');
     const place=sectorMode?'punto interior del sector censal':point?.reference?'ubicación aproximada del proyecto':point?.temporary?'punto marcado en el mapa':'ubicación del proyecto';
     $('parish-income-origin').textContent=point?.linked?'Punto de la consulta · '+point.lat+', '+point.lon:point?
-      'Desde '+point.name+' · '+place:scored?'Guayas y Santa Elena':'Elige un proyecto o marca un punto en el mapa para comparar sus parroquias cercanas.';
+      'Desde '+point.name+' · '+place:method.value!=='nearby'?'Guayas y Santa Elena':'Elige un proyecto o marca un punto en el mapa para comparar sus parroquias cercanas.';
     if(method.value==='similar')prepareReferences();
   }
 
