@@ -647,6 +647,27 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       schoolData=rawSchools;feeData=rawFees;
       const provinces=custom?incomeRangeProvinces(distribution,query.lower,query.upper):sectorIndex?.provinces;
       const bandIndex=useIncome?(custom?0:Number(query.band)):null;
+      if(query.areaLevel!=='parish') {
+        const fine=await calculateSubdivisions({query,point,provinces,bandIndex,rawSchools,rawFees,ticket});
+        if(ticket!==revision||!fine)return;
+        clearResult();
+        applyIncome(query,provinces,bandIndex);
+        buyer.renderSchools(schoolData,feeData,{...query.school,radius:config?.radius||5},point);
+        showApplied(query,{rows:fine.result.rows},point);
+        $('province-comparison').hidden=true;
+        onProvinceComparison?.(null); // Province summary only belongs to whole-parish comparison.
+        share.hidden=query.method==='nearby'||!shareQuery;
+        if(query.method!=='nearby'&&shareQuery){
+          shareUrl=queryUrl(query,null,point,urban);share.disabled=dirty;
+        }
+        if(!fine.result.rows.length){
+          status.textContent='Ninguna subdivisión satisface el ingreso, el mínimo de hogares y la aptitud solicitada. '+
+            'Prueba otra zona o reduce el mínimo de hogares.';
+          output.hidden=true;return;
+        }
+        showSubdivisionRows(fine,query,point);
+        return;
+      }
       const result=queryCampaignParishes({point,method:query.method,referenceCode:query.reference,band:bandIndex,
         minShare:query.minShare,minScore:query.minScore,limit:query.limit,parishes,households,provinces,
         urbanParishes,urbanHouseholds:urban?counts?.households:undefined,scores});
@@ -695,6 +716,16 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     let message=checkInputs(query.band==='range'&&!query.autoIncome);
     if(query.autoIncome&&(!query.school?.financingValid||!Number.isFinite(query.lower)||query.lower>=100000))
       message=query.school?.message||'El ingreso mínimo supera el límite estadístico disponible ($100.000) o la entrada es insuficiente.';
+    if(query.areaLevel!=='parish') {
+      if(!query.parent||!zoneCodesFor(query.parent,sectorIndex).length)
+        message='Elige una parroquia con zonas censales disponibles.';
+      else if(query.areaLevel==='sector'&&!sectorIndex?.zones?.[query.zone])
+        message='Elige una zona censal dentro de la parroquia.';
+      else if(!Number.isSafeInteger(query.minHouseholds)||query.minHouseholds<0||query.minHouseholds>1000000)
+        message='Ingresa un mínimo de hogares válido entre 0 y 1.000.000.';
+      else if(query.method==='similar')
+        message='La comparación de puntajes similares requiere parroquias completas. Para subdivisiones elige ingreso objetivo, cercanía o puntaje mínimo.';
+    }
     if(scored && query.scenario!==undefined && !query.scenario?.valid)message=query.scenario?.message||'No se pudo cargar la aptitud.';
     if(scored && query.school?.enabled && query.scenario?.weights?.[0]>0 && !query.school.valid)
       message=query.school.message;
