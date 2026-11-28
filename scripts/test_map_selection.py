@@ -253,6 +253,7 @@ def check_campaign_parishes(page, base):
     expect(pilot).to_have_text("5")
     expect(page.locator("#campaign-pilot-pop")).to_have_text("6.943")
 
+    page.locator("#parish-query-mode").select_option("nearby")
     band.select_option("1")
     apply.click()
     expect(buttons.first).to_contain_text("34,3")
@@ -340,16 +341,94 @@ def check_campaign_parishes(page, base):
     page.locator("#sector-parish-income").click()
     expect(page.locator("#parish-income-band")).to_have_value("4")
     expect(page.locator("#parish-income-origin")).to_contain_text("090150224002")
-    expect(buttons.first).to_contain_text("Tarqui")
-    expect(buttons.first).to_contain_text("6,9")
+    expect(page.locator("#parish-query-mode")).to_have_value("target")
+    expect(buttons.first).to_contain_text("Urdaneta")
+    expect(buttons.first).to_contain_text("6,57 / 100")
     expect(page.locator("#campaign-income-heading")).to_contain_text("$2.000")
     expect(homes).to_contain_text("8")  # 7.0% of 116 households in the selected sector.
 
     # A shared single-sector campaign centers the comparison on the sector itself.
     page.goto(base + "?sectorCampana=240154001002#ingresos-parroquiales", wait_until="domcontentloaded")
     expect(page.locator("#parish-income-origin")).to_contain_text("240154001002", timeout=30000)
+    page.locator("#parish-query-mode").select_option("nearby")
+    apply.click()
     expect(buttons.first).to_contain_text("Manglaralto")
     expect(buttons.first).to_contain_text("0 km")
+
+
+def check_province_targeting(page):
+    page.locator("#building-select").select_option("velin-tower")
+    page.locator("#plan-selected-project").click()
+    panel = page.locator("#ingresos-parroquiales")
+    if not panel.evaluate("el => el.open"):
+        panel.locator("summary").first.click()
+
+    mode = page.locator("#parish-query-mode")
+    preset = page.locator("#parish-suit-preset")
+    band = page.locator("#parish-income-band")
+    apply = page.locator("#parish-apply")
+    provinces = page.locator("#province-comparison-rows tr")
+    parish = page.locator("#parish-income-list button strong").first
+    expect(mode).to_have_value("target")
+    expect(preset).to_have_value("balanced")
+    band.select_option("0")
+    apply.click()
+    expect(provinces).to_have_count(2)
+    expect(provinces.first.locator("th")).to_contain_text("Guayas")
+    expect(provinces.first).to_contain_text("516.477")
+    expect(parish).to_contain_text("Urdaneta")
+    before = provinces.all_inner_texts()
+
+    preset.select_option("tourism")
+    expect(provinces).to_have_text(before, use_inner_text=True)
+    apply.click()
+    expect(provinces.first.locator("th")).to_contain_text("Santa Elena")
+    expect(provinces.first).to_contain_text("49.285")
+    expect(parish).to_contain_text("Salinas")
+    page.locator("#province-campaign-map").click()
+    expect(page.locator("#map-view")).to_have_value("province-campaign")
+    expect(page.locator("#legend")).to_contain_text("Santa Elena")
+    before = provinces.all_inner_texts()
+    map_legend = page.locator("#legend")
+    before_map = map_legend.inner_text()
+    polygons = page.locator(".leaflet-province-campaign-pane path")
+    expect(polygons).to_have_count(2)
+    before_colors = [polygon.get_attribute("fill") for polygon in polygons.all()]
+    assert before_colors[0] != before_colors[1]
+
+    band.select_option("4")
+    expect(provinces).to_have_text(before, use_inner_text=True)
+    expect(map_legend).to_have_text(before_map, use_inner_text=True)
+    apply.click()
+    expect(provinces.first.locator("th")).to_contain_text("Guayas")
+    expect(provinces.first).to_contain_text("89.241")
+    expect(provinces.last).to_contain_text("3.074")
+    expect(parish).to_contain_text("García Moreno")
+    expect(map_legend).not_to_have_text(before_map, use_inner_text=True)
+    expect(polygons.first).to_have_attribute("fill", before_colors[1])
+    expect(polygons.last).to_have_attribute("fill", before_colors[0])
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+    # The bookmarked scenario recreates the province order and parish shortlist.
+    expected = provinces.all_inner_texts()
+    page.locator("#parish-share-query").click()
+    url = page.locator("#share-url").input_value()
+    query = parse_qs(urlsplit(url).query)
+    assert query["comparar"] == ["prioridad"] and query["tramo"] == ["4"]
+    assert query["modelo"] == ["tourism"]
+    page.goto(url, wait_until="domcontentloaded")
+    expect(provinces).to_have_text(expected, use_inner_text=True)
+    expect(parish).to_contain_text("García Moreno")
+
+    # Empty parish matches still show both province estimates for this band.
+    mode.select_option("minimum")
+    page.locator("#parish-score-min").fill("100")
+    apply.click()
+    expect(page.locator("#parish-income-results")).to_be_hidden()
+    expect(page.locator("#province-comparison")).to_be_visible()
+    expect(provinces).to_have_count(2)
+    expect(provinces.first).to_contain_text("89.241")
+    expect(provinces.locator("th small")).to_have_count(2)
 
 
 def check_campaign_scores(page, base):
@@ -509,7 +588,7 @@ def check_campaign_scores(page, base):
     expect(lower).to_have_value("1800")
     expect(upper).to_have_value("2200")
     expect(share).to_have_value("4")
-    expect(names).to_have_text(["1. Urdaneta", "2. Sucre", "3. García Moreno", "4. Letamendi"])
+    expect(names).to_have_text(["1. Urdaneta", "2. García Moreno", "3. Sucre", "4. Letamendi"])
     expect(buttons.first).to_contain_text("253 de 6.030")
     share.fill("4.19")
     expect(names).to_have_count(4)
@@ -630,6 +709,10 @@ def run(url, executable):
         for width, touch in ((1360, False), (390, True)):
             page = open_atlas(AREA_PROJECTS, width, touch)
             check_subdivisions(page, touch)
+            assert not errors, errors
+            page.context.close()
+            page = open_atlas([], width, touch)
+            check_province_targeting(page)
             assert not errors, errors
             page.context.close()
             page = open_atlas([VELIN_GUIDE, {

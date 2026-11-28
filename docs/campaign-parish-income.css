@@ -63,3 +63,12 @@
 #parish-map-income-key b { flex-basis:100%; }
 #parish-map-income-key span { display:inline-flex; gap:3px; align-items:center; }
 #parish-map-income-key i { width:10px; height:10px; border:1px solid #82536e; border-radius:2px; }
+
+#province-comparison { margin:18px 0; }
+#province-comparison h3, #parish-results-heading { margin:0 0 6px; }
+#province-comparison-order { margin:0 0 8px; font-size:.9rem; }
+#province-comparison table { width:100%; font-variant-numeric:tabular-nums; }
+#province-comparison th, #province-comparison td { padding:7px 9px; text-align:right; }
+#province-comparison th:first-child { text-align:left; }
+#province-comparison tbody th small { display:block; font-weight:400; color:var(--dim); }
+#province-campaign-map { margin-top:8px; }

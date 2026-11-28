@@ -77,7 +77,7 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
   }
   comparisonPreset.disabled = false;
   const url = new URL(window.location.href);
-  const linked = url.hash==='#ingresos-parroquiales' && ['puntaje','similares'].includes(url.searchParams.get('comparar'))
+  const linked = url.hash==='#ingresos-parroquiales' && ['prioridad','puntaje','similares'].includes(url.searchParams.get('comparar'))
     ? scenarioFromQuery(url.searchParams) : null;
   const store = linked || readScenario();
   const weights = [...store.weights];

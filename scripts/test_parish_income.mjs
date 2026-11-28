@@ -4,6 +4,8 @@ import test from 'node:test';
 import {gunzipSync} from 'node:zlib';
 import {nearbyParishIncome, queryCampaignParishes} from '../docs/parish-income.js';
 import {groupMunicipalParishes} from '../docs/parishes.js';
+import {scoreParishes} from '../docs/parish-suitability.js';
+import {presets} from '../docs/suitability-model.js';
 
 const point = {lat:0, lon:0};
 const ring = (w,s,e,n) => [[w,s],[e,s],[e,n],[w,n],[w,s]];
@@ -148,4 +150,33 @@ test('regional score thresholds support exact endpoints, income intersections an
   const households={'090151':[0,0,30,0,0],'090152':[0,40,0,0,0]};
   assert.deepEqual(run({band:0,minShare:.3,households,provinces:refs}).rows.map(r=>r.code),['090151']);
   assert.equal(run({band:0,minShare:.3,minScore:100,households,provinces:refs}).maxScore,80);
+});
+
+test('the VELIN marketing ranking responds independently to the selected income band and scoring preset', () => {
+  const inputs={
+    method:'target',point:read('buildings.json')[0],parishes:read('parishes.json').features,
+    households:read('parish-income-households.json'),provinces:read('sectors/index.json').provinces,
+    urbanParishes:groupMunicipalParishes(read('guayaquil-urban.json').features),
+    urbanHouseholds:read('guayaquil-urban-households.json').households
+  };
+  const grid=JSON.parse(gunzipSync(readFileSync(new URL('infra/parish-suitability.json.gz',data))));
+  const run=(band,weights,overrides={})=>queryCampaignParishes({...inputs,band,
+    scores:scoreParishes(grid,{weights,radius:5,scope:'all',limit:3}),...overrides}).rows;
+  const low=run(0,presets.tourism), high=run(4,presets.tourism), balanced=run(4,presets.balanced);
+  assert.equal(low[0].name,'SALINAS');
+  assert.equal(high[0].name,'GARCÍA MORENO');
+  assert.equal(balanced[0].name,'URDANETA');
+  for (const row of [...low,...high,...balanced]) assert.equal(row.priority,row.score*row.share);
+  assert.equal(run(4,presets.tourism,{method:'nearby'})[0].name,'TARQUI');
+  assert.equal(run(4,presets.tourism,{method:'minimum',minScore:80})[0].name,'GARCÍA MORENO');
+  assert.ok(run(null,presets.tourism).every(row=>row.priority===row.score));
+});
+
+test('score similarity uses the income concentration only after an exact tie in score difference', () => {
+  const parishes=[parish('090150',-.005),parish('090151',.1),parish('090152',.2),parish('090153',.3)];
+  const scores=new Map(parishes.map(({properties:{code}},i)=>[code,{score:[80,78,82,75][i]}]));
+  const households={'090151':[1,0,0,0,0],'090152':[0,1,0,0,0],'090153':[0,0,1,0,0]};
+  const args={point,method:'similar',parishes,scores,households,provinces:refs};
+  assert.deepEqual(queryCampaignParishes(args).rows.map(r=>r.code),['090151','090152','090153']);
+  assert.deepEqual(queryCampaignParishes({...args,band:0}).rows.map(r=>r.code),['090152','090151','090153']);
 });

@@ -37,7 +37,7 @@ const metric = 'Gasto publicitario en USD dividido por visitas agendadas en el m
 const locationType = project => project.reference ? 'Acceso aproximado de referencia' : project.temporary ? 'Punto marcado en el mapa' : 'Punto registrado';
 const countLabel = (value, singular, plural) => number.format(value) + ' ' + (value === 1 ? singular : plural);
 
-export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,pickOnMap,previewRadius,updatePlanMap,matchesForProject,localityFor,showOrigins,download,shareQuery}) {
+export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,pickOnMap,previewRadius,updatePlanMap,matchesForProject,localityFor,showOrigins,download,shareQuery,onProvinceComparison}) {
   const building=$('campaign-building'), radius=$('campaign-radius'), cohort=$('campaign-age');
   const mode=$('campaign-mode'), rank=$('campaign-rank'), status=$('campaign-status'), limit=$('campaign-limit');
   const codeInput=$('campaign-code'), adRadius=$('campaign-ad-radius');
@@ -60,7 +60,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   }
 
   let parishIncome;
-  parishIncome=initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuery,onApplyIncome});
+  parishIncome=initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuery,onApplyIncome,onProvinceComparison});
   function onApplyIncome(next) {
     // Custom ranges carry new provincial weights. The label identifies their actual bounds.
     if(next?.label===appliedIncome?.label && next?.band===appliedIncome?.band) return;

@@ -5,7 +5,7 @@ import {initCampaignMap} from './campaign-map.js';
 import {initSalesMap} from './sales-map.js';
 import {initEarnings} from './earnings.js';
 import {showAnalysis} from './explorer-ui.js';
-import {initProvinceIncome,isSectorTheme} from './income-map.js';
+import {initProvinceCampaign,initProvinceIncome,isSectorTheme} from './income-map.js';
 import {parseCoordinates, validBuilding, sameBuilding, buildingList, buildingURL, buildingFromURL} from './buildings.js';
 import {initialFinance,distanceKm,featureAt,maxPrice,median,normalize,parseSample,demandFields,loanFields,recentMatches} from './model.js';
 const $=id=>document.getElementById(id);
@@ -20,6 +20,7 @@ let selection, selectionChoices, markingPoint=false, markingTheme='';
 let project=null,catalog,buildings,buildingState;
 let finance=load('finance',initialFinance),requests=load('demand',[]),userLoans=load('loans',[]);
 let territory,campaign,sectors,provinceIncome,demographics,creditMap,infrastructure,parishes,projectParish,earnings,parishIndex,pinSector,pinLookup;
+let provinceCampaign, provinceComparison;
 let features,inc={},observed=[],bank={rows:[]},polys,cantonLines,cantonCasing,selected='0901',map,labels,streets,selectedPopup,picking=false,pending=null,matches={},dest=null;
 let highlighted=null;
 const layers={},colors=['#f7e5d0','#edc197','#d99270','#ad5a62','#713452'],empty='#ece6e2';
@@ -61,10 +62,10 @@ function demandNote(){
 function observedLoans(f){return bank.rows.find(r=>normalize(r.province)===normalize(f.properties.province)&&(normalize(r.canton)===normalize(f.properties.name)||(r.canton.includes('BUCAY')&&f.properties.code==='0927')));}
 function metricValue(f){const c=f.properties.code;switch($('layer').value){case'population':return f.properties.population;case'loans':return observedLoans(f)?.operations??null;default:return hasDemand()?matches[c]??0:null;}}
 function breaks(){return $('layer').value==='population'?[0,50000,100000,200000,500000]:$('layer').value==='loans'?[1,5,25,100,500]:[0,1,5,10,25];}
-function fill(f){if($('layer').value==='overview')return '#f1e9df';if($('layer').value==='population'&&territory&&territory.level!=='canton')return '#e6cbbd';if(['ages','sectors','sector-income','income','site'].includes($('layer').value))return '#ede8e3';if(creditMap && $('layer').value==='credit')return creditMap.fill(f.properties.code);if(infrastructure?.supports($('layer').value))return infrastructure.fill($('layer').value,f.properties.code);const v=metricValue(f);if(v==null)return empty;const ix=breaks().filter(x=>v>=x).length-1;return colors[Math.max(0,ix)];}
+function fill(f){if($('layer').value==='overview')return '#f1e9df';if($('layer').value==='population'&&territory&&territory.level!=='canton')return '#e6cbbd';if(['ages','sectors','sector-income','income','province-campaign','site'].includes($('layer').value))return '#ede8e3';if(creditMap && $('layer').value==='credit')return creditMap.fill(f.properties.code);if(infrastructure?.supports($('layer').value))return infrastructure.fill($('layer').value,f.properties.code);const v=metricValue(f);if(v==null)return empty;const ix=breaks().filter(x=>v>=x).length-1;return colors[Math.max(0,ix)];}
 function style(f){
  const theme=$('layer').value;
- const neutral=['overview','ages','sectors','sector-income','income','site'].includes(theme);
+ const neutral=['overview','ages','sectors','sector-income','income','province-campaign','site'].includes(theme);
  const alpha=neutral?.025:['access','suitability'].includes(theme)?.24:.62;
  return {stroke:false,fillColor:fill(f),fillOpacity:withinProvince(f)?alpha:Math.min(alpha,.12)};
 }
@@ -113,6 +114,7 @@ function colorize(){if(markingPoint && markingTheme!==$('layer').value)setMarkin
  else territory?.controls();
  earnings?.refresh();creditMap?.refresh();demographics?.refresh();sectors?.refresh();
  provinceIncome?.refresh(provinceView,$('province').value);
+ provinceCampaign?.refresh(theme==='province-campaign',$('province').value,provinceComparison);
  if(infrastructure){infrastructure.refresh();if(infrastructure.legend(theme))return;}
  const level=territory?.level||'canton';
  if(theme==='overview'||(theme==='population'&&level!=='canton')){
@@ -124,7 +126,7 @@ function colorize(){if(markingPoint && markingTheme!==$('layer').value)setMarkin
    }[level];
    return;
  }
- if(provinceView)return;
+ if(provinceView||theme==='province-campaign')return;
  if(sectors && isSectorTheme(theme)){sectors.legend();return;}
  if(demographics && $('layer').value==='ages'){demographics.legend();return;}
  if(creditMap && $('layer').value==='credit'){creditMap.legend();return;}
@@ -225,7 +227,10 @@ function mapInit(){
  L.control.attribution({prefix:false,position:'bottomright'}).addTo(map).addAttribution(osmCredit).addAttribution('<a href="#datos">Fuentes</a>');
  for(const [key,z] of [['land',250],['rivers',370],['canton-outlines',413],['province-outlines',418],['labels',375]]){map.createPane(key);map.getPane(key).style.zIndex=z;map.getPane(key).style.pointerEvents='none';}
  polys=L.geoJSON({type:'FeatureCollection',features},{className:'canton-shape',style,onEachFeature:(f,l)=>{
-  const p=f.properties;layers[p.code]=l;l.bindTooltip(()=>'Cantón '+esc(p.name)+' · '+esc(p.province)+($('layer').value==='income'&&inc[p.province]?' · Mediana provincial $'+num(inc[p.province].median):''),{className:'canton-tooltip',sticky:true,direction:'top',offset:[0,-7]});
+  const p=f.properties;layers[p.code]=l;l.bindTooltip(()=>{
+    if(allThemes.value==='province-campaign')return esc(provinceCampaign?.label(p.province)||p.province);
+    return 'Cantón '+esc(p.name)+' · '+esc(p.province)+(allThemes.value==='income'&&inc[p.province]?' · Mediana provincial $'+num(inc[p.province].median):'');
+  },{className:'canton-tooltip',sticky:true,direction:'top',offset:[0,-7]});
 
  }}).addTo(map);
  const cantonBorders={pane:'canton-outlines',interactive:false};
@@ -552,6 +557,11 @@ async function main(){
  const sharedRequest=new URL(location.href).searchParams.has('edificio');
  $('canton').innerHTML='<option value="" disabled>Elegir cantón</option>'+features.slice().sort((a,b)=>a.properties.name.localeCompare(b.properties.name,'es')).map(f=>'<option value="'+f.properties.code+'">'+esc(f.properties.name)+'</option>').join('');$('canton').value=selected;
  renderBuildings();
+ if(provinces.features.length && campaignTools)provinceCampaign=initProvinceCampaign(map,provinces);
+ else {
+   allThemes.querySelector('[value="province-campaign"]').disabled=true;
+   $('province-campaign-map').disabled=true;
+ }
  if(provinces.features.length&&provinces.features.every(f=>incomes[f.properties.name])){
    provinceIncome=initProvinceIncome(map,provinces,incomes);
  }else{
@@ -629,6 +639,10 @@ async function main(){
      return urban?'Parroquia urbana '+urban.properties.name:parishIndex.get(parishCode)?.name || '';
    },
    matchesForProject:campaignMatches,
+   onProvinceComparison:result=>{
+     provinceComparison=result;
+     if(allThemes.value==='province-campaign')provinceCampaign?.refresh(true,$('province').value,result);
+   },
    shareQuery:url=>shareMapLink(url,'Compartir consulta parroquial','El enlace conserva los filtros, la prioridad de aptitud y el punto de referencia de esta consulta.','Enlace de la consulta'),
    showOrigins:building=>{
      if(project!==building)activateBuilding(building);
@@ -685,9 +699,16 @@ async function main(){
    const theme=$('layer').value;
    colorize();
    if(territory.current)alignSector(territory.current);
-   if(theme==='income'||theme==='hot-school'||theme==='hot-hospital')fitRegion();
+   if(['income','province-campaign','hot-school','hot-hospital'].includes(theme))fitRegion();
  }
  $('province-income-map').onclick=()=>{territory.clear();$('layer').value='income';chooseLayer();$('explorar').scrollIntoView({block:'start'});};
+ $('province-campaign-map').onclick=()=>{
+   allThemes.value='province-campaign';
+   if($('province').value){$('province').value='';$('province').onchange();}
+   territory.clear();chooseLayer();
+   $('map').scrollIntoView({block:'center'});
+   mapView.focus({preventScroll:true});
+ };
  $('geo-pin').onclick=projectFocus;
  $('suit-start').onclick=openSiteMap;
  $('site-start').disabled=false;

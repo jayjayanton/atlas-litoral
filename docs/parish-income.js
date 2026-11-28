@@ -45,7 +45,7 @@ export function queryCampaignParishes({point, method='nearby', referenceCode='',
   const useScore = method!=='nearby';
   const hasPoint=Number.isFinite(point?.lat) && Number.isFinite(point?.lon) &&
     Math.abs(point.lat)<=90 && Math.abs(point.lon)<=180;
-  if (!['nearby','similar','minimum'].includes(method) ||
+  if (!['target','nearby','similar','minimum'].includes(method) ||
       (!hasPoint && (!useScore || point!=null)) ||
       (useIncome && (!Number.isInteger(band) || band<0 || band>4)) ||
       (!useIncome && !useScore) || !Number.isFinite(minShare) || minShare<0 || minShare>1 ||
@@ -85,12 +85,14 @@ export function queryCampaignParishes({point, method='nearby', referenceCode='',
     if (hasPoint && !Number.isFinite(km)) continue;
     const row={code,name,kind,canton,municipal:urban,distanceKm:km,...income};
     if (useScore) Object.assign(row,value);
+    if (method==='target' || method==='minimum') row.priority=row.score*(income?.share??1);
     if (reference) row.difference=value.score-result.reference.score;
     matches.push(row);
   }
   const byLocation=(a,b)=>a.distanceKm-b.distanceKm || a.code.localeCompare(b.code,'es');
-  if (method==='similar') matches.sort((a,b)=>Math.abs(a.difference)-Math.abs(b.difference) || byLocation(a,b));
-  else if (method==='minimum') matches.sort((a,b)=>b.score-a.score || byLocation(a,b));
+  if (method==='similar') matches.sort((a,b)=>Math.abs(a.difference)-Math.abs(b.difference) ||
+    (useIncome ? b.share-a.share : 0) || byLocation(a,b));
+  else if (method==='target' || method==='minimum') matches.sort((a,b)=>b.priority-a.priority || byLocation(a,b));
   else matches.sort(byLocation);
   result.matchedCount=matches.length;
   result.rows=matches.slice(0,5);
