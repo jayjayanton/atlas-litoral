@@ -52,10 +52,11 @@ export function compareCampaignProvinces({parishes, households, provinces, band,
     const income = provinceIncome(codes, households, provinces?.[code], band);
     const suitability = provinceSuitability(codes, scores);
     const {share} = income, {score} = suitability;
-    const priority = score == null || (band != null && share == null) ? null : score * (band == null ? 1 : share);
+    const priority = method==='buyer' ? (share==null?null:100*share) :
+      score == null || (band != null && share == null) ? null : score * (band == null ? 1 : share);
     const difference = method === 'similar' && score != null && Number.isFinite(referenceScore) ? score - referenceScore : null;
     const matchesIncome = band == null || (share != null && share > 0 && share >= minShare);
-    let matchesMethod = score != null;
+    let matchesMethod = method==='buyer' ? share!=null : score!=null;
     if (method === 'nearby') matchesMethod = share != null;
     if (method === 'similar') matchesMethod = difference != null;
     if (method === 'minimum') matchesMethod = score != null && score >= minScore;
