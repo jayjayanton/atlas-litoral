@@ -208,7 +208,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     if(fine)$('parish-subdivision-note').textContent='Unidad censal dentro de '+
       (parentSelect.selectedOptions[0]?.textContent||'la parroquia elegida')+'. '+
       'Ingreso inferido desde ENIGHUR provincial por edad del representante y hogares censados en 2022, no salarios observados de estos sectores. '+
-      'La aptitud de servicios proviene de una malla de 500 m cercana, no de la misma resolución que los límites censales.';
+      'La aptitud de servicios proviene de una malla de 500 m cercana, no de la misma resolución que los límites censales. '+
+      'Si se activa el presupuesto escolar, su indicador se normaliza solo dentro del conjunto de subdivisiones elegido: no compares el puntaje de sectores de distintas zonas como una escala absoluta.';
     if(fine){
       loadMunicipalOptions();
       if(!parentChosen){
@@ -222,6 +223,10 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     $('parish-results-heading').textContent=fine?
       (level==='sector'?'Sectores censales':'Zonas censales')+' dentro de la parroquia seleccionada':
       'Parroquias de la comparación';
+    $('parish-income-map').setAttribute('aria-label',fine?
+      'Mapa de las '+(level==='sector'?'subdivisiones sectoriales':'zonas censales')+
+      ' dentro de '+(parentSelect.selectedOptions[0]?.textContent||'la parroquia seleccionada'):
+      'Mapa de las parroquias y del punto de campaña');
   }
   refreshParentOptions();
 
