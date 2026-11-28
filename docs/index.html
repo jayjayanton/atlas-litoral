@@ -239,6 +239,23 @@
 <ol id="parish-income-list" aria-label="Parroquias por distancia al punto de campaña"></ol>
 <figure class="parish-income-figure"><div id="parish-income-map" role="region" aria-label="Mapa de las parroquias y del punto de campaña"></div><figcaption><span id="parish-origin-legend"><i class="parish-origin-key" aria-hidden="true"></i>Punto de campaña</span><span id="parish-ref-legend" hidden><i class="parish-reference-key" aria-hidden="true"></i>Referencia</span><span id="parish-result-legend"><i class="parish-area-key" aria-hidden="true"></i>Parroquias de la lista</span><button id="parish-income-reset" type="button" class="linkbutton" hidden>Ver todas</button></figcaption><div id="parish-map-income-key" hidden><b>Hogares del tramo en cada parroquia</b></div></figure>
 </div>
+<details id="profession-pilot" class="professional-pilot" hidden>
+<summary>Profesiones e ingresos · piloto con datos censales de Guayaquil</summary>
+<p class="mini">Compara <b>hogares con un profesional observado en el Censo 2022</b> con el número de hogares cuyo ingreso mensual se <b>estima</b> que supera el umbral del préstamo. Los dos grupos no están cruzados individualmente: una persona profesional no implica ingresos altos ni aprobación hipotecaria.</p>
+<div class="parish-income-filters">
+<label>Grupo profesional observado<select id="profession-pilot-group"></select></label>
+<label>Ordenar zonas por<select id="profession-pilot-order">
+<option value="count" selected>Más hogares con esta ocupación</option>
+<option value="share">Mayor proporción de hogares con esta ocupación</option>
+</select></label>
+</div>
+<p id="profession-pilot-status" class="mini" role="status">Sin calcular.</p>
+<svg id="profession-pilot-scatter" role="img" aria-label="Diagrama de dispersión de la proporción censal de hogares con ocupación seleccionada frente al porcentaje estimado de hogares con ingresos altos" preserveAspectRatio="xMidYMid meet"></svg>
+<p class="mini">Cada punto representa una zona censal. Eje horizontal: ocupación observada; eje vertical: ingreso <i>estimado</i> para el tramo seleccionado. No muestra salarios observados de profesionales ni predice médicos individuales.</p>
+<ol id="profession-pilot-list"></ol>
+<p id="profession-pilot-coverage" class="mini"></p>
+<small><a href="https://anda.inec.gob.ec/anda5/index.php/catalog/1085/variable/V296" rel="noopener noreferrer" target="_blank">INEC: grupo de ocupación (GRUPO1)</a> · <a href="https://anda.inec.gob.ec/anda5/index.php/catalog/1085/variable/V297" rel="noopener noreferrer" target="_blank">INEC: rama de actividad (RAMA1)</a> · <a href="https://zenodo.org/records/20943520" rel="noopener noreferrer" target="_blank">Microdatos 2022</a></small>
+</details>
 <details class="parish-income-method"><summary>Cómo se calculan la aptitud, los ingresos y las distancias</summary>
 <p>El puntaje de aptitud va de 0 a 100 y promedia los puntajes de las celdas de 500 m con datos dentro de cada parroquia. La aptitud provincial se calcula con las celdas válidas de toda la provincia. Para priorizar una campaña se multiplica la aptitud por la proporción estimada de hogares en el tramo. Una zona con 80 puntos y un 20 % en el tramo obtiene 16 puntos de prioridad. Con «Todos los tramos» se ordena por aptitud. Los umbrales se aplican a cada provincia o parroquia antes de ordenar, con los valores sin redondear.</p>
 <p>La base de cada parroquia son los hogares censados con edad conocida de la persona que los representa. Se aplica a cada grupo de edad la distribución de ingreso mensual de su provincia. La estimación provincial utiliza todas las parroquias censales de la provincia. La estimación de la lista suma los hogares en el tramo de las parroquias mostradas. Su porcentaje se calcula sobre los hogares con edad conocida de esas mismas parroquias. Fuentes: INEC, Censo 2022 y ENIGHUR 2024–2025.</p>
