@@ -7,6 +7,9 @@ export const presets = {
   balanced: [33, 33, 33, 0, 0, 0],
   school: [60, 20, 20, 0, 0, 0],
   hospital: [20, 60, 20, 0, 0, 0],
+  // Strict single-factor comparisons, distinct from the mixed 60/20/20 presets.
+  onlySchool: [100, 0, 0, 0, 0, 0],
+  onlyHospital: [0, 100, 0, 0, 0, 0],
   road: [20, 20, 60, 0, 0, 0],
   shopping: [0, 0, 0, 100, 0, 0],
   city: [0, 0, 0, 0, 100, 0],
