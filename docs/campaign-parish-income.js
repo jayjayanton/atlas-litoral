@@ -186,7 +186,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     const desired=new URLSearchParams(location.search).get('zonaDesglose');
     zoneSelect.replaceChildren(...codes.map(z=>new Option('Zona '+z.slice(6),z)));
     if(codes.includes(previous))zoneSelect.value=previous;
-    else if(codes.includes(desired)&&!parentChosen)zoneSelect.value=desired;
+    else if(codes.includes(desired))zoneSelect.value=desired;
     else if(codes.length){
       const point=pointFor(method.value,linkedPoint);
       const inside=point&&codes.find(code=>{
