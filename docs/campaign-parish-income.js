@@ -223,6 +223,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     $('parish-results-heading').textContent=fine?
       (level==='sector'?'Sectores censales':'Zonas censales')+' dentro de la parroquia seleccionada':
       'Parroquias de la comparación';
+    $('parish-result-legend').lastChild.textContent=fine?'Subdivisiones censales de la lista':'Parroquias de la lista';
     $('parish-income-map').setAttribute('aria-label',fine?
       'Mapa de las '+(level==='sector'?'subdivisiones sectoriales':'zonas censales')+
       ' dentro de '+(parentSelect.selectedOptions[0]?.textContent||'la parroquia seleccionada'):
