@@ -92,3 +92,13 @@ test('missing data and legitimate zeroes remain distinct; partial household tota
   const nearby = fixture({method:'nearby', scores:new Map()});
   assert.ok(nearby.every(row => row.matchesFilters && row.score === null));
 });
+
+test('financing-only province comparison ranks the income-qualified share, with no geographic scores',()=>{
+  const income=compare({method:'buyer',band:4,scores:null});
+  assert.deepEqual(codes(income),['09','24']);
+  assert.equal(income[0].score,null);
+  assert.ok(income.every(row=>row.priority===100*row.share));
+  const combined=compare({method:'buyer-suitability',band:4});
+  assert.deepEqual(codes(combined),['09','24']);
+  assert.ok(combined.every(row=>row.priority===row.score*row.share));
+});
