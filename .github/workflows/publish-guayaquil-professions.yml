@@ -58,6 +58,17 @@ jobs:
           assert all(len(z)==9 and z.startswith('090150') for z in obj['zones'])
           assert all(not any(k.startswith('_') for k in v) for v in obj['zones'].values())
           assert not any(k in contents.decode() for k in ('ID_HOG','ID_PER','ID_VIV'))
+          # Independent INEC Censo 2022 Trabajo tabulation 6.1 for the entire
+          # Guayaquil canton: 1,078,065 employed and 109,874 professionals.
+          # The Guayaquil census parish 090150 is a SUBSET of that canton.
+          # These checks catch a wrong activity code, duplicate residence IDs
+          # or accidental inclusion of neighboring cantons.
+          census_employed=sum(row['employed'] for row in obj['zones'].values())
+          census_professionals=sum(row['professionals'] or 0 for row in obj['zones'].values())
+          assert 0 < census_employed <= 1078065, (census_employed,'exceeds canton')
+          assert 0 < census_professionals <= 109874, (census_professionals,'exceeds canton')
+          print('INDEPENDENT_CANTON_PROFESSIONAL_UPPER_BOUND',109874)
+          print('CITY_PUBLISHED_ZONE_PROFESSIONAL_COUNT',census_professionals)
           target=pathlib.Path('docs/data/occupation-guayaquil-zones-2022.json')
           target.write_bytes(contents)
           print('AGGREGATE_ZONE_COUNT',meta['publishedZones'])
