@@ -154,12 +154,79 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     })).catch(error=>{files.delete(file);throw error;}));
     return files.get(file);
   }
+  // The official six-digit INEC parish is the parent of every census zone.
+  // The municipal urban polygons of Guayaquil are optional overlays whose
+  // constituent sectors are assigned using their census interior point.
+  let municipalTask=null;
+  function refreshParentOptions(){
+    const old=parentSelect.value;
+    const areas=[...(parishes||[]),...(urbanSubdivisionParishes||[])];
+    const eligible=areas.filter(f=>zoneCodesFor(f.properties.code,sectorIndex).length>0)
+      .sort((a,b)=>a.properties.name.localeCompare(b.properties.name,'es'));
+    parentSelect.replaceChildren(...eligible.map(f=>new Option(
+      titleCase(f.properties.name)+' · '+(f.properties.code.startsWith('gye-')?'urbana municipal':'censo INEC')+' · '+f.properties.code,
+      f.properties.code)));
+    const desired=new URLSearchParams(location.search).get('parroquiaDesglose');
+    if(parentSelect.querySelector('option[value="'+CSS.escape(old)+'"]'))parentSelect.value=old;
+    else if(desired&&eligible.some(f=>f.properties.code===desired)){parentSelect.value=desired;parentChosen=true;}
+    else if(eligible.length)parentSelect.value=eligible.some(f=>f.properties.code==='090150')?'090150':eligible[0].properties.code;
+    refreshZoneOptions(true);
+  }
+  function loadMunicipalOptions() {
+    if(municipalTask)return municipalTask;
+    municipalTask=load('guayaquil-urban.json').then(data=>{
+      urbanSubdivisionParishes=groupMunicipalParishes(data.features);
+      refreshParentOptions();
+    }).catch(()=>{municipalTask=null;});
+    return municipalTask;
+  }
+  function refreshZoneOptions(preserve=true){
+    const codes=zoneCodesFor(parentSelect.value,sectorIndex);
+    const previous=preserve?zoneSelect.value:'';
+    const desired=new URLSearchParams(location.search).get('zonaDesglose');
+    zoneSelect.replaceChildren(...codes.map(z=>new Option('Zona '+z.slice(6),z)));
+    if(codes.includes(previous))zoneSelect.value=previous;
+    else if(codes.includes(desired)&&!parentChosen)zoneSelect.value=desired;
+    else if(codes.length){
+      const point=pointFor(method.value,linkedPoint);
+      const inside=point&&codes.find(code=>{
+        const [,s,w,n,e]=sectorIndex.zones[code];
+        return point.lat>=s&&point.lat<=n&&point.lon>=w&&point.lon<=e;
+      });
+      zoneSelect.value=inside||codes[0];
+    }
+    zoneSelect.disabled=!codes.length;
+  }
+  function updateAreaInputs() {
+    const level=subdivisionLevel.value,fine=level!=='parish';
+    $('parish-parent-field').hidden=!fine;
+    $('parish-zone-field').hidden=level!=='sector';
+    $('parish-min-households-field').hidden=!fine;
+    $('parish-subdivision-order-field').hidden=!fine;
+    $('parish-subdivision-note').hidden=!fine;
+    if(fine){
+      loadMunicipalOptions();
+      if(!parentChosen){
+        const point=pointFor(method.value,linkedPoint);
+        const feature=point&&featureAt(parishes,point.lat,point.lon);
+        if(feature&&parentSelect.querySelector('option[value="'+feature.properties.code+'"]'))
+          parentSelect.value=feature.properties.code;
+      }
+      refreshZoneOptions(true);
+    }
+    $('parish-results-heading').textContent=fine?
+      (level==='sector'?'Sectores censales':'Zonas censales')+' dentro de la parroquia seleccionada':
+      'Parroquias de la comparación';
+  }
+  refreshParentOptions();
+
   function pointFor(query, shared) {
     return query!=='nearby' && shared!==undefined ? shared : campaignPoint;
   }
 
   function updateInputs() {
     const scored=needsScores(method.value),fromMortgage=autoBuyer(method.value);
+    updateAreaInputs();
     const point=pointFor(method.value,linkedPoint);
     if(method.value!=='nearby') {
       if(!band.contains(allIncomes))band.insertBefore(allIncomes,band.firstChild);
