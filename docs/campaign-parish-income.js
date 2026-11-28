@@ -205,13 +205,15 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   }
 
   function showRows(result,areas,urban,query,point) {
-    const {rows,reference}=result, buttons=new Map(),scored=query.method!=='nearby';
-    list.setAttribute('aria-label',scored?'Parroquias que cumplen la búsqueda por puntaje':'Parroquias por distancia al punto de campaña');
+    const {rows,reference}=result, buttons=new Map(),scored=needsScores(query.method);
+    list.setAttribute('aria-label',query.method==='buyer'?'Parroquias por proporción de hogares con ingresos hipotecarios estimados':
+      scored?'Parroquias que cumplen la búsqueda por puntaje':'Parroquias por distancia al punto de campaña');
     list.replaceChildren(...rows.map((row,i)=>{
       const item=document.createElement('li'), button=document.createElement('button');
       button.type='button';button.setAttribute('aria-controls','parish-income-map');
-      const value=element('b',usesPriority(query)?'Prioridad '+scoreText(row.priority):scored?scoreText(row.score):percent.format(row.share));
-      if(scored)value.className='parish-result-score';
+      const value=element('b',query.method==='buyer'?'Hogares con ingreso '+percent.format(row.share):
+        usesPriority(query)?'Prioridad '+scoreText(row.priority):scored?scoreText(row.score):percent.format(row.share));
+      if(scored||query.method==='buyer')value.className='parish-result-score';
       const canton=cantonByCode.get(row.canton);
       button.append(element('strong',(i+1)+'. '+titleCase(row.name)),value,
         element('small',[row.kind,titleCase(canton?.name||row.canton),canton?.province].filter(Boolean).join(' · ')));
@@ -282,13 +284,19 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   }
 
   function readDraft() {
-    const value=band.value, custom=value==='range';
-    return {method:method.value, limit:Number(resultLimit.value), band:value, lower:lower.valueAsNumber, upper:upper.valueAsNumber,
-      label:custom?'$'+integer.format(lower.valueAsNumber)+' a menos de $'+integer.format(upper.valueAsNumber):
+    const school=buyer.readDraft(),fromMortgage=autoBuyer(method.value);
+    const incomeFloor=fromMortgage?suggestedIncomeFloor(school.quote):null;
+    const value=fromMortgage?'range':band.value,custom=value==='range';
+    const minIncome=fromMortgage?incomeFloor:lower.valueAsNumber;
+    const maxIncome=fromMortgage?100000:upper.valueAsNumber;
+    return {method:method.value,autoIncome:fromMortgage,limit:Number(resultLimit.value),
+      band:value,lower:minIncome,upper:maxIncome,
+      label:custom&&Number.isFinite(minIncome)?'$'+integer.format(minIncome)+' a menos de $'+integer.format(maxIncome):
         value===''?'Todos los tramos':band.selectedOptions[0]?.textContent,
-      minShare:value!=='' && minimum.value!==''?minimum.valueAsNumber/100:0, minScore:minScore.valueAsNumber,
-      reference:preferredSource, division:group.value, autoDivision:!choiceMade, sharedPoint:linkedPoint,
-      scenario:scoreControls?.readDraft()??scenario,school:buyer.readDraft()};
+      minShare:value!==''&&minimum.value!==''?minimum.valueAsNumber/100:0,
+      minScore:minScore.valueAsNumber,reference:preferredSource,
+      division:group.value,autoDivision:!choiceMade,sharedPoint:linkedPoint,
+      scenario:scoreControls?.readDraft()??scenario,school};
   }
 
   function queryUrl(query,reference,point,urban) {
@@ -315,6 +323,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
         if(loan.appraisal!==loan.price)params.set('avaluo',String(loan.appraisal));
         params.set('entrada',String(loan.down));params.set('plazo',String(loan.years));
         params.set('cuota',String(loan.share));params.set('financiamiento',loan.provider);
+        if(loan.existingDebts>0)params.set('deudas',String(loan.existingDebts));
         if(loan.provider==='bank')params.set('tasa',String(loan.annualRate));}
       params.set('escuelasTarifa',q.enabled?'1':'0');params.set('gradoColegio',q.grade);
       params.set('periodoColegio',q.period);params.set('tipoColegio',q.scope);
