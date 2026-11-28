@@ -339,12 +339,15 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
 
   function showApplied(query,result,point) {
     const order=query.method==='similar'?'Diferencia de aptitud con '+titleCase(result.reference?.name||'la referencia'):
-      query.method==='minimum'?'Aptitud de '+filterNumber.format(query.minScore)+' o más':query.method==='target'?'Prioridad de campaña':'Cercanía a '+(point?.name||'la ubicación');
-    let preset=query.method==='nearby'?'':Array.from($('parish-suit-preset').options).find(o=>o.value===query.scenario.preset)?.text;
-    if(query.method!=='nearby' && query.scenario.preset==='custom') {
+      query.method==='minimum'?'Aptitud de '+filterNumber.format(query.minScore)+' o más':
+      query.method==='buyer'?'Etapa 2 · Porcentaje de hogares sobre ingreso hipotecario mínimo':
+      query.method==='buyer-suitability'?'Etapa 3 · Capacidad hipotecaria y aptitud de servicios':
+      query.method==='target'?'Prioridad de campaña':'Cercanía a '+(point?.name||'la ubicación');
+    let preset=!needsScores(query.method)?'':Array.from($('parish-suit-preset').options).find(o=>o.value===query.scenario?.preset)?.text;
+    if(needsScores(query.method) && query.scenario?.preset==='custom') {
       preset=weightShares(query.scenario.weights).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(', ');
     }
-    if(query.method!=='nearby' && query.school?.enabled && query.scenario?.weights?.[0]>0) {
+    if(needsScores(query.method) && query.school?.enabled && query.scenario?.weights?.[0]>0) {
       preset+= ' · Escuelas hasta '+integer.format(Math.round(query.school.maxFee))+' USD/mes por estudiante';
     }
     const criteria=[preset,query.band===''?'Todos los ingresos':query.label+' al mes'].filter(Boolean).join(' · ')+
@@ -365,8 +368,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   }
 
   function showProvinces(query,rows,criteria) {
-    const useIncome=query.band!=='', scored=query.method!=='nearby';
-    const metric=usesPriority(query)?'priority':query.method==='similar'?'difference':scored?'score':'share';
+    const useIncome=query.band!=='',scored=needsScores(query.method);
+    const metric=query.method==='buyer'?'share':usesPriority(query)?'priority':query.method==='similar'?'difference':scored?'score':'share';
     const metricNames={priority:'Prioridad de campaña',difference:'Diferencia de aptitud con la referencia',score:'Aptitud media',share:'Hogares en el tramo (%)'};
     const format=value=>value==null?'Sin datos':metric==='share'?percent.format(value):
       metric==='difference'?points.format(Math.abs(value))+' pts.':scoreText(value);
@@ -395,7 +398,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       score:'Se ordenan por aptitud media.',
       share:'Se ordenan por el porcentaje estimado de hogares en el tramo. La cercanía ordena la lista de parroquias.'
     };
-    $('province-comparison-order').textContent='Se compara cada provincia completa. '+explanation[metric];
+    $('province-comparison-order').textContent='Se compara cada provincia completa. '+
+      (query.method==='buyer'?'Orden: concentración de hogares por encima del ingreso hipotecario mínimo; también se muestra su número absoluto.':
+       query.method==='buyer-suitability'?'Orden: aptitud de servicios × proporción estimada de hogares por encima del ingreso mínimo requerido.':explanation[metric]);
     $('province-comparison').hidden=false;
     onProvinceComparison?.({rows,metric,format,label:metricNames[metric]+' · '+criteria});
   }
@@ -421,12 +426,12 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   async function calculate(query) {
     const ticket=++revision;
     needsRender=false;
-    const point=pointFor(query.method,query.sharedPoint), scored=query.method!=='nearby';
+    const point=pointFor(query.method,query.sharedPoint),scored=needsScores(query.method);
     const useIncome=query.band!=='', custom=query.band==='range', config=query.scenario;
     let urban=query.division==='urban';
     if(query.autoDivision)urban=point?!!(urbanSeat && featureAt([urbanSeat],point.lat,point.lon)):scored;
     retry.hidden=true;share.disabled=true;
-    if(!point && !scored){clearResult();status.textContent='Elige un proyecto o un sector para calcular la cercanía.';return;}
+    if(!point && query.method==='nearby'){clearResult();status.textContent='Elige un proyecto o un sector para calcular la cercanía.';return;}
     if(scored && !config?.valid) {
       clearResult();status.textContent=config===undefined?'Cargando el escenario de aptitud…':
         config?.message||'El escenario de aptitud no está disponible.';
@@ -491,8 +496,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       showProvinces(query,compareCampaignProvinces({parishes,households,provinces,band:bandIndex,
         scores:scored?scores:null,method:query.method,referenceScore:result.reference?.score,
         minShare:query.minShare,minScore:query.minScore}),criteria);
-      share.hidden=!scored||!shareQuery;
-      if(scored && shareQuery){shareUrl=queryUrl(query,result.reference,point,urban);share.disabled=dirty;}
+      share.hidden=query.method==='nearby'||!shareQuery;
+      if(query.method!=='nearby'&&shareQuery){shareUrl=queryUrl(query,result.reference,point,urban);share.disabled=dirty;}
       const found=result.rows.length;
       if(!found) {
         status.textContent=query.method==='minimum' && result.maxScore!=null?
@@ -500,7 +505,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
           'Ninguna parroquia con datos cumple estos filtros. Prueba otro tramo o reduce el mínimo.';
         return;
       }
-      const order=query.method==='similar'?'menor diferencia con la referencia':usesPriority(query)?'mayor prioridad de campaña':scored?'mayor aptitud':'menor distancia al punto';
+      const order=query.method==='similar'?'menor diferencia con la referencia':
+        query.method==='buyer'?'mayor proporción estimada de hogares sobre ingreso hipotecario mínimo':
+        usesPriority(query)?'mayor prioridad de campaña':scored?'mayor aptitud':'menor distancia al punto';
       status.textContent=(found===1?'1 parroquia':found+' parroquias')+(result.matchedCount>found?' de '+integer.format(result.matchedCount)+' coincidencias':'')+
         ', en orden de '+order+'. Toca una fila para ubicarla.';
       showRows(result,areas,urban,query,point);
