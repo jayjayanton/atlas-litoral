@@ -11,38 +11,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Confirm location and occupation codes across the full census file without downloading it
+      - name: Identify CONDACT1 occupation coding in actual Census 2022 CSV
         shell: bash
         run: |
           set -euo pipefail
-          cat > /tmp/sample.py <<'PY'
-          import subprocess,os,csv,io,re,sys
-          url='https://zenodo.org/records/20943520/files/CPV_Poblaci%C3%B3n_2022_Nacional.csv?download=1'
-          def fetch(a,b):
-              proc=subprocess.run(['curl','-fsSL','--retry','1','--connect-timeout','15',
-                '--max-time','40','-r',f'{a}-{b}','-D','/tmp/hdr','-o','/tmp/region.csv',url],check=True)
-              headers=open('/tmp/hdr').read()
-              match=re.search(r'content-range:\s*bytes\s+\d+-\d+/(\d+)',headers,re.I)
-              if not match:raise RuntimeError('Server ignored Content-Range, refusing large download')
-              return int(match.group(1)),open('/tmp/region.csv','rb').read()
-          n,data=fetch(0,50000)
-          rows=list(csv.reader(io.StringIO(data.decode('utf-8-sig',errors='replace')),delimiter=';'))
-          columns=rows[0]
-          print('FILE_SIZE',n)
-          print('HEADER',','.join(columns))
-          required=['I01','I02','I03','I04','I05','GRUPO1','RAMA1','CONDACT1']
-          print('REQUIRED_COLUMNS_EXIST',{k:k in columns for k in required})
-          indices=[columns.index(k) for k in required]
-          print('FIRST_DPA',{k:rows[1][i] for k,i in zip(required,indices)})
-          for portion in [0.04,0.10,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.50,0.60,0.70,0.8,0.9,0.97]:
-              start=int(portion*n)
-              _,chunk=fetch(start,start+16383)
-              partial=chunk.split(b'\n')[1:5]
-              found=[]
-              for line in partial:
-                  row=next(csv.reader([line.decode('utf-8-sig',errors='replace')],delimiter=';'),[])
-                  if len(row)==len(columns):
-                      found.append(tuple(row[i] for i in indices[:5]))
-              print('SAMPLE_LOCATION',portion,found[:2])
+          python - <<'PY'
+          import subprocess,io,csv,collections,re
+          u='https://zenodo.org/records/20943520/files/CPV_Poblaci%C3%B3n_2022_Nacional.csv?download=1'
+          def part(start,end):
+              subprocess.run(['curl','-fsSL','--retry','1','--max-time','50',
+                '-r',f'{start}-{end}','-D','/tmp/head','-o','/tmp/part',u],check=True)
+              h=open('/tmp/head').read()
+              assert re.search('content-range:\\s*bytes',h,re.I),h
+              return open('/tmp/part','rb').read()
+          header=next(csv.reader(io.StringIO(part(0,12000).decode('utf-8-sig').splitlines()[0]),delimiter=';'))
+          ix={x:header.index(x) for x in ['I01','I02','I03','I04','I05','CONDACT1','GRUPO1','RAMA1','P03']}
+          samples=collections.Counter()
+          example=collections.defaultdict(list)
+          for fraction in [.27,.29,.30,.32,.34,.36]:
+              start=int(fraction*4592252752)
+              data=part(start,start+100000)
+              for line in data.split(b'\n')[1:-1]:
+                  fields=next(csv.reader([line.decode('utf-8',errors='replace')],delimiter=';'),[])
+                  if len(fields)<=max(ix.values()):continue
+                  if fields[ix['I01']]!='09' or fields[ix['I02']]!='01' or fields[ix['I03']]!='50':continue
+                  c=fields[ix['CONDACT1']];g=fields[ix['GRUPO1']]
+                  samples[(c, bool(g and g!='99'))]+=1
+                  if len(example[c])<4:
+                      example[c].append({'age':fields[ix['P03']],'group':g,'industry':fields[ix['RAMA1']],
+                          'zone':fields[ix['I04']]})
+          print('CONDACT1_OCCUPATION_CROSSTAB',dict((str(k),v) for k,v in samples.items()))
+          print('CONDACT1_EXAMPLES',dict(example))
           PY
-          python /tmp/sample.py
