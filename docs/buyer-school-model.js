@@ -31,10 +31,11 @@ export function schoolMonthlyEquivalent(row) {
 }
 
 export function compareSchoolBudgets({schools,fees,point,period='may2026',grade='4egb',radiusKm=5,
-    maxPerChild=250,kind='all'}) {
-  const empty={fiscal:[],affordable:[],unpriced:0,priced:0,tooExpensive:0,nearby:0};
+    minPerChild=0,maxPerChild=250,kind='all'}) {
+  const empty={fiscal:[],affordable:[],unpriced:0,priced:0,belowRange:0,tooExpensive:0,nearby:0};
   if (!Array.isArray(schools)||!fees?.rows||!Number.isFinite(point?.lat)||!Number.isFinite(point?.lon)||
       !Number.isFinite(radiusKm)||radiusKm<=0||radiusKm>50||!Number.isFinite(maxPerChild)||maxPerChild<0||
+      !Number.isFinite(minPerChild)||minPerChild<0||minPerChild>maxPerChild||
       !['all','Fiscal','Particular','Fiscomisional'].includes(kind)||!fees.regimes?.[period]) return empty;
   const sierra=new Set(fees.sierraSiteIds||[]);
   const regime=fees.regimes[period];
@@ -62,7 +63,8 @@ export function compareSchoolBudgets({schools,fees,point,period='may2026',grade=
     const priced=feesBySite.get(site.id);
     if(!priced||!priced.cost.complete){result.unpriced++;continue;}
     result.priced++;
-    if(priced.cost.monthlyEquivalent<=maxPerChild+1e-9){
+    if(priced.cost.monthlyEquivalent<minPerChild-1e-9)result.belowRange++;
+    else if(priced.cost.monthlyEquivalent<=maxPerChild+1e-9){
       result.affordable.push({...entry,...priced});
     } else result.tooExpensive++;
   }
