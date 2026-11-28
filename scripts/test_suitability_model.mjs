@@ -60,3 +60,12 @@ test('regional cells join by coordinates and their amenity distances match pin c
     });
   }
 });
+
+test('school-only and hospital-only select genuinely independent geographic factors', () => {
+  const factors = suitabilityFactors(6, 1, 0, 10, 4, 3, [null, null, null], 5);
+  assert.deepEqual(presets.onlySchool, [100, 0, 0, 0, 0, 0]);
+  assert.deepEqual(presets.onlyHospital, [0, 100, 0, 0, 0, 0]);
+  assert.equal(weightedSuitability(factors, presets.onlySchool), 60);
+  assert.equal(weightedSuitability(factors, presets.onlyHospital), 25);
+  assert.notEqual(weightedSuitability(factors, presets.school), weightedSuitability(factors, presets.hospital));
+});
