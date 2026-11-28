@@ -42,6 +42,10 @@ test('the school matching selector does not treat missing tuition as zero',()=>{
   assert.ok(matches.nearby>=matches.fiscal.length+matches.priced+matches.unpriced);
   const low=compareSchoolBudgets({...basic,maxPerChild:50});
   assert.ok(low.affordable.length<matches.affordable.length);
+  const tuitionRange=compareSchoolBudgets({...basic,minPerChild:200});
+  assert.ok(tuitionRange.affordable.every(item=>item.cost.monthlyEquivalent>=200));
+  assert.ok(tuitionRange.affordable.length<=matches.affordable.length);
+  assert.ok(tuitionRange.belowRange>=0);
   const fiscal=compareSchoolBudgets({...basic,kind:'Fiscal'});
   assert.equal(fiscal.affordable.length,0);
   assert.deepEqual(fiscal.fiscal,matches.fiscal);
