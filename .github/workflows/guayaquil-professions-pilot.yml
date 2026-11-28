@@ -1,0 +1,61 @@
+name: Build Guayaquil professional zone pilot
+on:
+  push:
+    paths:
+      - .github/workflows/guayaquil-professions-pilot.yml
+      - scripts/build_guayaquil_professional_profiles.py
+      - scripts/test_professional_profile.py
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-aggregates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate occupation aggregation on synthetic data first
+        run: python -m unittest discover -s scripts -p test_professional_profile.py -v
+      - name: Download full public census only to temporary runner space
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h .
+          curl -fL -sS --retry 3 --connect-timeout 30 --max-time 1200 \
+            'https://zenodo.org/records/20943520/files/CPV_Poblaci%C3%B3n_2022_Nacional.csv?download=1' \
+            -o /tmp/census2022-population.csv
+          printf '%s  %s\n' '86da4eb4b4ccebddaf22ba4f53c7e4d4' '/tmp/census2022-population.csv' | md5sum --check
+      - name: Compute Guayaquil census-zone aggregates and compare modeled high income
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/build_guayaquil_professional_profiles.py /tmp/census2022-population.csv \
+            --require-md5 --output docs/data/occupation-guayaquil-zones-2022.json
+          python - <<'PY'
+          import json
+          d=json.load(open('docs/data/occupation-guayaquil-zones-2022.json'))
+          p=d['metadata']['pilot']
+          print('OBSERVED_PROFESSIONAL_ZONE_COUNT',d['metadata']['publishedZones'])
+          print('GUAYAQUIL_RESIDENT_RECORDS',d['metadata']['GuayaquilParishRowsInMappedZones'])
+          print('COMPARABLE_ZONES',p['nComparableZones'])
+          print('SPEARMAN_ASSOCIATION',p['spearmanProfessionalHouseholdShareVsModeled2000IncomeShare'])
+          print('TOP10_PROFESSIONAL_ZONES',p['top10ProfessionalZoneCodes'])
+          print('TOP10_MODELED_INCOME_ZONES',p['top10ModeledHighIncomeZoneCodes'])
+          PY
+          rm -f /tmp/census2022-population.csv
+      - name: Upload aggregate JSON (no household or individual records)
+        uses: actions/upload-artifact@v4
+        with:
+          name: guayaquil-2022-professional-aggregates
+          path: docs/data/occupation-guayaquil-zones-2022.json
+          retention-days: 7
+      - name: Publish aggregate zone metrics to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Atlas Litoral Data Build'
+          git config user.email 'actions@users.noreply.github.com'
+          git add docs/data/occupation-guayaquil-zones-2022.json
+          if git diff --cached --quiet; then echo 'No changed zone profiles.';exit 0;fi
+          git commit -m 'Publish privacy-suppressed INEC Guayaquil 2022 professional zone counts'
+          git push
