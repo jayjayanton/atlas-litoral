@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {rankProfessionalZones,professionalPilotStats} from '../docs/professional-pilot.js';
+import {rankProfessionalZones,professionalPilotStats,professionalIncomeAssociation} from '../docs/professional-pilot.js';
 const source={
   metadata:{
     status:'observed_occupation_counts_with_derived_household_flags',
@@ -52,4 +52,19 @@ test('pilot association metadata explicitly labels the $2,000 fixed threshold',(
  assert.equal(s.comparableZones,3);
  assert.equal(s.spearman,.2);
  assert.equal(s.top10Overlap,1);
+});
+
+test('the correlation follows the selected occupation and modeled income band',()=>{
+ const rows=Array.from({length:40},(_,i)=>({code:'090150'+String(i).padStart(3,'0'),
+    observedShare:(i+1)/100,modeledHighIncomeShare:(i+1)/200,
+    observedHouseholds:100,eligibleHouseholds:120}));
+ const positive=professionalIncomeAssociation(rows);
+ assert.equal(positive.n,40);
+ assert.ok(Math.abs(positive.spearman-1)<1e-10);
+ assert.equal(positive.top10Overlap,10);
+ assert.equal(positive.reliable,true);
+ const inverse=professionalIncomeAssociation(rows.map(x=>({...x,modeledHighIncomeShare:1-x.modeledHighIncomeShare})));
+ assert.ok(Math.abs(inverse.spearman+1)<1e-10);
+ assert.equal(inverse.top10Overlap,0);
+ assert.equal(professionalIncomeAssociation(rows.slice(0,4)).spearman,null);
 });
