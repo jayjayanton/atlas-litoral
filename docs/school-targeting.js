@@ -1,6 +1,7 @@
 import {distanceKm,featureAt,normalize} from './model.js';
 import {scoreParishes} from './parish-suitability.js';
 import {isValidWeights} from './suitability-model.js';
+import {schoolMonthlyEquivalent} from './buyer-school-model.js';
 
 // Schools are grouped by campus, not by programme/grade, to avoid double counts.
 // A ministerial "maximum" is an AUTHORIZED CEILING, not a verified actual fee.
@@ -19,7 +20,8 @@ export function schoolCatalog(schools,feeData,{period='may2026',grade='4egb'}={}
     seen.add(key);
     const publicSchool=['Fiscal','Municipal'].includes(s.sector);
     const fee=rows.get(s.id)||null;
-    items.push({...s,publicSchool,fee,feeType:fee?.basis==='published'?'Precio publicado':
+    const feeCost=schoolMonthlyEquivalent(fee);
+    items.push({...s,publicSchool,fee,feeCost,feeType:fee?.basis==='published'?'Precio publicado':
       fee?.basis==='maximum'?'Máximo autorizado':'Sin precio documentado'});
   }
   return items;
@@ -29,7 +31,10 @@ export function schoolEligible(s,{minFee=0,maxFee=Infinity,scope='all'}={}) {
     minFee<0||maxFee<minFee)return false;
   if(s.publicSchool)return scope!=='private'&&minFee===0;
   if(scope==='public')return false;
-  return Number.isFinite(s.fee?.monthly)&&s.fee.monthly>=minFee&&s.fee.monthly<=maxFee;
+  // Compare an annualized reference of enrollment plus monthly pensions;
+  // incomplete prices cannot establish affordability.
+  return s.feeCost?.complete===true && Number.isFinite(s.feeCost.monthlyEquivalent) &&
+    s.feeCost.monthlyEquivalent>=minFee&&s.feeCost.monthlyEquivalent<=maxFee;
 }
 export function schoolPoint(feature) {
   const polygons=feature.geometry.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry.coordinates;
@@ -75,7 +80,7 @@ export function schoolAccessCounts(areas,sites,options={}) {
       if(site.publicSchool) {
         publicSchools++;
         known++;
-      } else if(site.fee) {
+      } else if(site.feeCost?.complete) {
         privateSchools++;
         known++;
       } else unpricedPrivate++;
