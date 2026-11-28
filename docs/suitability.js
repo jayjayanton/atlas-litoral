@@ -71,6 +71,12 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
   const comparisonPreset = $('parish-suit-preset');
   const comparisonRadius = $('parish-suit-radius'), comparisonScope = $('parish-suit-scope');
   const comparisonLimit = $('parish-suit-road-limit');
+  // Keep mixed weighted presets distinct from single-criterion comparisons.
+  preset.querySelector('option[value="school"]').textContent = 'Escuelas (60 %) + hospitales/vías (20 % c/u)';
+  preset.querySelector('option[value="hospital"]').textContent = 'Hospitales (60 %) + escuelas/vías (20 % c/u)';
+  const customOption = preset.querySelector('option[value="custom"]');
+  preset.add(new Option('Solo escuelas (100 %)', 'onlySchool'), customOption);
+  preset.add(new Option('Solo hospitales (100 %)', 'onlyHospital'), customOption);
   for (const [control,original] of [[comparisonPreset,preset],[comparisonRadius,radiusSelect],[comparisonScope,scopeSelect]]) {
     control.replaceChildren(...Array.from(original.options, option => option.cloneNode(true)));
   }
