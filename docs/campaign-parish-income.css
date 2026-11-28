@@ -72,3 +72,32 @@
 #province-comparison th:first-child { text-align:left; }
 #province-comparison tbody th small { display:block; font-weight:400; color:var(--dim); }
 #province-campaign-map { margin-top:8px; }
+
+
+/* Buyer affordability: a separate, collapsible scenario rather than extra ranking controls. */
+.buyer-school-panel {margin:12px 0 16px; border:1px solid #d6c7ba; border-radius:6px;
+  padding:0 12px 12px; background:#f7f4ef; min-width:0;}
+.buyer-school-panel > summary {padding:13px 1px; font-weight:700; color:#523447; cursor:pointer;}
+.buyer-school-panel:not([open]){padding-bottom:0}
+.buyer-fields {margin:10px 0 12px}
+.buyer-results-wrap{margin:10px 0 15px}
+.buyer-results{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;
+  margin:8px 0 12px;padding:12px;background:white;border:1px solid #ddd2c7;border-radius:5px}
+.buyer-results dt{font-size:.82rem;color:#594e53}
+.buyer-results dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:#352d33}
+#buyer-finance-status:not(:empty){color:#8a3451;font-weight:700}
+.buyer-check{display:flex;align-items:flex-start;gap:8px;line-height:1.35;font-weight:650;font-size:.85rem}
+.buyer-check input{flex:0 0 auto;margin-top:2px;width:auto}
+.buyer-school-options{border:1px solid #d3c7b8;padding:10px 12px;border-radius:5px;min-width:0}
+.buyer-school-options legend{font-weight:700;font-size:.9rem;padding:0 5px}
+.buyer-nearby{margin-top:14px}
+.buyer-nearby h4{font-size:.97rem;margin:0 0 4px}
+#buyer-school-nearby{list-style:none;margin:7px 0 10px;padding:0;display:grid;gap:6px}
+#buyer-school-nearby li{border-bottom:1px solid #e4dbcf;padding-bottom:5px;overflow-wrap:anywhere}
+#buyer-school-nearby li strong{display:block;font-size:.83rem}
+#buyer-school-nearby li small{display:block;color:#625660;font-size:.77rem}
+@media(max-width:600px){.buyer-school-panel{padding-inline:9px}
+  .buyer-results{gap:7px 9px}
+  .buyer-results dt{font-size:.78rem}
+  .buyer-results dd{font-size:.8rem}
+}
