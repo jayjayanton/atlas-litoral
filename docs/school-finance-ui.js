@@ -62,7 +62,7 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
     const {quote,budget,message,enabled}=readDraft();
     $('buyer-bank-rate-field').hidden=$('buyer-provider').value!=='bank';
     $('buyer-finance-status').textContent=message;
-    $('buyer-income-use').disabled=!!message;
+    $('buyer-income-use').disabled=!!message || (quote?.incomeRequired>=100000);
     $('buyer-credit-result').hidden=!!message;
     if(message)return;
     $('buyer-credit-result').replaceChildren();
@@ -87,8 +87,10 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
       'La simulación no incluye seguros, impuestos, costos de escritura ni otras deudas. '+
       'El presupuesto escolar usa '+(budget.manual?'el importe mensual indicado':'el '+amount('buyer-school-percent')+
        ' % del dinero restante después de pagar la hipoteca')+'. '+
-      (enabled?'Al calcular se filtra el componente de escuelas según estos parámetros.':'El puntaje de escuelas mantiene su cobertura original.');
-    $('buyer-income-use').textContent='Usar ingreso de referencia desde '+show(suggestedIncomeFloor(quote))+' mensuales';
+      (enabled?'Al calcular se filtra el componente escolar si tiene un peso mayor a cero.':'El puntaje de escuelas mantiene su cobertura original.');
+    $('buyer-income-use').textContent=quote.incomeRequired>=100000?
+      'El ingreso necesario supera el rango disponible de $100.000':
+      'Usar ingreso de referencia desde '+show(suggestedIncomeFloor(quote))+' mensuales';
   }
   function setProject(next) {
     point=next;
@@ -141,7 +143,7 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
   }
   $('buyer-income-use').onclick=()=> {
     const {quote,valid}=readDraft();
-    if(valid)onUseIncome?.(suggestedIncomeFloor(quote));
+    if(valid && quote.incomeRequired<100000)onUseIncome?.(suggestedIncomeFloor(quote));
   };
   preview();
   return {readDraft,preview,setProject,renderSchools,reference:biessReference};
