@@ -59,7 +59,7 @@ class GuayaquilOccupationsTest(unittest.TestCase):
         incomes={z:{"eligible":200,"highIncomeShare":sh,"estimatedHighIncome":sh*200}
                  for z,sh in [("090150001",.20),("090150002",.06),("090150003",.10)]}
         study=pilot(output,incomes)
-        self.assertEqual(study["nComparableZones"],2) # third zone <50 employed
+        self.assertEqual(study["nComparableZones"],1) # the other two zones have <50 employed
         self.assertIsNone(study["pearsonProfessionalHouseholdShareVsModeled2000IncomeShare"])
         self.assertIn("NOT external validation",study["methodology"])
 
