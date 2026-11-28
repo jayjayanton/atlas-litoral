@@ -154,7 +154,7 @@
 <button id="parish-use-campaign-point" type="button" class="linkbutton" hidden>Usar el punto actual de campaña</button>
 <form id="parish-query-form" novalidate>
 <div class="parish-income-filters parish-query-method">
-<label>Cómo buscar<select id="parish-query-mode"><option value="target" selected>Aptitud e ingreso objetivo</option><option value="nearby">Más cercanas al punto</option><option value="similar">Puntaje similar</option><option value="minimum">Puntaje mínimo</option></select></label>
+<label>Cómo buscar<select id="parish-query-mode"><option value="target" selected>Aptitud e ingreso objetivo</option><option value="nearby">Más cercanas al punto</option><option value="similar">Puntaje similar</option><option value="minimum">Puntaje mínimo</option><option value="buyer">1 · Hogares con ingreso hipotecario suficiente</option><option value="buyer-suitability">2 · Ingreso hipotecario + aptitud de servicios</option></select></label>
 <label>Parroquias a mostrar<select id="parish-result-limit"><option value="5" selected>Primeras 5</option><option value="10">Primeras 10</option></select></label>
 <label id="parish-score-source-field" hidden>Parroquia de referencia<select id="parish-score-source"><option value="">Usar la parroquia del punto</option></select></label>
 <label id="parish-score-min-field" hidden>Puntaje mínimo (0–100)<input id="parish-score-min" type="number" inputmode="decimal" min="0" max="100" step="any" value="80" required aria-describedby="parish-income-status"></label>
@@ -171,28 +171,34 @@
 <label class="suit-field">Distancia máxima a vías (km)<input type="number" min="0.1" max="200" step="any" id="parish-suit-road-limit"></label>
 </div></details></div>
 <div class="parish-income-filters">
-<label>Ingreso mensual del hogar<select id="parish-income-band" disabled></select></label>
+<label id="parish-manual-income-field">Ingreso mensual del hogar<select id="parish-income-band" disabled></select></label>
 <label id="parish-income-lower-field" hidden>Desde USD<input id="parish-income-lower" type="number" inputmode="numeric" min="0" max="99900" step="100" value="1800" aria-describedby="parish-custom-hint"></label>
 <label id="parish-income-upper-field" hidden>Hasta antes de USD<input id="parish-income-upper" type="number" inputmode="numeric" min="100" max="100000" step="100" value="2200" aria-describedby="parish-custom-hint"></label>
 <label id="parish-income-min-field">Mínimo en el tramo (%) <small>Opcional</small><input id="parish-income-min" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="Sin mínimo" aria-describedby="parish-income-status"></label>
 <label>División de Guayaquil<select id="parish-income-group"><option value="urban">Parroquias urbanas</option><option value="census">Cabecera cantonal del INEC</option></select></label>
 </div>
 <p id="parish-custom-hint" class="mini" hidden>Ingreso mensual del hogar en pasos de $100. El límite inferior está incluido.</p>
+<p id="parish-buyer-income-info" class="mini" role="status" hidden></p>
 <details id="buyer-school-panel" class="buyer-school-panel"><summary>Perfil del comprador: hipoteca BIESS y presupuesto escolar</summary>
 <p class="mini">El crédito establece un ingreso neto mínimo referencial; no confirma elegibilidad ni que esos hogares vivan en la parroquia. El gasto escolar se calcula por separado después de la cuota hipotecaria. Cambiar estas opciones modifica el componente escolar cuando está activo y pulsas Calcular comparación.</p>
 <div class="parish-income-filters buyer-fields">
 <label>Precio del departamento (USD)<input id="buyer-price" type="number" min="1000" max="10000000" step="100" value="160000"></label>
 <label>Avalúo comercial BIESS (USD) <small>Vacío = precio, como supuesto</small><input id="buyer-appraisal" type="number" min="1000" max="10000000" step="100" placeholder="Usar precio"></label>
-<label>Tipo de financiamiento<select id="buyer-provider"><option value="biess" selected>BIESS · vivienda terminada, noviembre 2026</option><option value="bank">Banco privado · tasa estimada manual</option></select></label>
-<label>Entrada disponible (%)<input id="buyer-down" type="number" min="0" max="99" step="1" value="20"></label>
-<label>Plazo (años)<input id="buyer-years" type="number" min="1" max="30" step="1" value="25"></label>
+<label>Tipo de financiamiento<select id="buyer-provider"><option value="biess" selected>BIESS · vivienda terminada, noviembre 2026</option><option value="bank">Banco Guayaquil Casafácil · hasta 80 %; tasa estimada manual</option></select></label>
+<label>Entrada disponible (%)<input id="buyer-down" type="number" min="0" max="99" step="0.1" value="20"></label>
+<label>Plazo elegido (años)<input id="buyer-years" type="number" min="1" max="25" step="1" value="25"></label>
 <label>Cuota máxima / ingreso neto (%)<input id="buyer-share" type="number" min="1" max="40" step="1" value="30"></label>
 <label id="buyer-bank-rate-field" hidden>Tasa nominal anual banco (%)<input id="buyer-bank-rate" type="number" min="0" max="40" step="0.1" value="8"></label>
-<label>Ingreso neto mensual del hogar (USD) <small>Opcional: vacío = mínimo requerido</small><input id="buyer-household-income" type="number" min="1" max="1000000" step="100" placeholder="Según la cuota hipotecaria"></label>
+<label>Ingreso neto mensual del hogar (USD) <small>Opcional: para buscar un plazo más corto</small><input id="buyer-household-income" type="number" min="1" max="1000000" step="100" placeholder="Según la cuota hipotecaria"></label>
+<label>Otras deudas mensuales (USD) <small>Descontadas antes del cálculo de capacidad</small><input id="buyer-debts" type="number" min="0" max="1000000" step="10" value="0"></label>
 </div>
-<div class="buyer-results-wrap"><p id="buyer-finance-status" role="status"></p><div id="buyer-credit-result" aria-live="polite"></div>
+<div class="buyer-results-wrap"><p id="buyer-finance-status" role="status"></p>
+<button type="button" id="buyer-min-down-use" class="linkbutton" hidden>Usar entrada mínima permitida</button>
+<div id="buyer-credit-result" aria-live="polite"></div>
+<details id="buyer-term-details"><summary>Comparar plazos: 10, 15, 20 y 25 años</summary><div class="table-scroll"><table class="buyer-term-table"><thead><tr><th>Plazo</th><th>Tasa nominal</th><th>Cuota/mes</th><th>Ingreso mínimo/mes</th><th>Interés total</th></tr></thead><tbody id="buyer-term-rows"></tbody></table></div><small>Comparación de amortización francesa con tasa nominal vigente como supuesto durante todo el período; el BIESS puede reajustarla cada 180 días.</small></details>
+<button id="buyer-shortest-use" type="button" class="linkbutton" disabled>Elegir el plazo más corto posible según el ingreso indicado</button><p id="buyer-shortest-note" class="mini"></p>
 <p class="mini" id="buyer-credit-hint"></p><button type="button" id="buyer-income-use" class="linkbutton">Usar ingreso hipotecario como filtro de hogares</button>
-<p class="mini">El ingreso de ENIGHUR no equivale al ingreso neto elegible para BIESS, por lo que esta transferencia crea un <b>escenario orientativo</b>, no una lista verificada de compradores.</p>
+<p class="mini">Para usar el ingreso hipotecario directamente en el ranking, selecciona «Hogares con ingreso hipotecario suficiente» o «Ingreso hipotecario + aptitud de servicios». El filtro se deriva de la cuota y de las condiciones de financiación; no hay que escoger manualmente el tramo. El ingreso monetario de ENIGHUR no equivale al ingreso neto elegible para BIESS: es un escenario de segmentación, no una lista verificada de compradores.</p>
 <p class="mini"><a href="https://www.biess.fin.ec/hipotecarios/vivienda-terminada" rel="noopener noreferrer" target="_blank">Condiciones de vivienda terminada</a> · <a href="https://www.biess.fin.ec/files/ley-transaparencia/tarifario/2026/tarifario/TARIFARIO_noviembre-2026-VF.pdf" rel="noopener noreferrer" target="_blank">Tarifario BIESS noviembre 2026</a></p></div>
 <fieldset class="buyer-school-options"><legend>Escuelas que podrían encajar en el presupuesto familiar</legend>
 <label class="buyer-check"><input id="buyer-enable-schools" type="checkbox" checked> Utilizar solo escuelas compatibles con el presupuesto como componente escolar del puntaje</label>
