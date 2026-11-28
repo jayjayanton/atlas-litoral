@@ -1,0 +1,34 @@
+name: Inspect public INEC 2022 occupation tabulation
+on:
+  push:
+    paths:
+      - .github/workflows/inec-occupation-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify tabulation archive structure without publishing personal records
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 2 --max-time 60 -o /tmp/ocupacion.zip 'https://raw.githubusercontent.com/Yachssiton/Econometria_CensoEcu2022/main/2022_CPV_Trabajo_CSV.zip'
+          python - <<'PY'
+          import zipfile,io,csv,os,json
+          fn='/tmp/ocupacion.zip'
+          z=zipfile.ZipFile(fn)
+          print('ARCHIVE_BYTES',os.path.getsize(fn))
+          print('FILE_COUNT',len(z.infolist()))
+          for x in z.infolist():
+              print('FILE',json.dumps({'name':x.filename,'uncompressed_bytes':x.file_size,'compressed_bytes':x.compress_size},ensure_ascii=False))
+              if x.file_size>20000000 or x.is_dir():continue
+              if x.filename.lower().endswith('.csv'):
+                  with z.open(x) as f:
+                      sample=f.read(min(12000,x.file_size)).decode('utf-8-sig',errors='replace')
+                  for line in sample.splitlines()[:4]:print('FIRST_LINE',json.dumps(line[:2000],ensure_ascii=False))
+              elif x.filename.lower().endswith(('.xls','.xlsx','.txt')):
+                  print('NON_CSV',x.filename)
+          PY
