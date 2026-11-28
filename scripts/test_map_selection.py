@@ -425,7 +425,7 @@ def check_province_targeting(page):
     names = page.locator("#parish-income-list button strong")
     expect(limit).to_have_value("5")
     preset.select_option("balanced")
-    page.locator("#parish-suit-adjust > summary").click()
+    preset.select_option("custom")
     school = page.locator("#parish-suit-w-0")
     hospital = page.locator("#parish-suit-w-1")
     school.fill("70")
