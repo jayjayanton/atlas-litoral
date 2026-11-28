@@ -519,8 +519,10 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
 
   function applyDraft(commitScore=false) {
     updateInputs();
-    const query=readDraft(),scored=query.method!=='nearby';
-    let message=checkInputs(query.band==='range');
+    const query=readDraft(),scored=needsScores(query.method);
+    let message=checkInputs(query.band==='range'&&!query.autoIncome);
+    if(query.autoIncome&&(!query.school?.financingValid||!Number.isFinite(query.lower)||query.lower>=100000))
+      message=query.school?.message||'El ingreso mínimo supera el límite estadístico disponible ($100.000) o la entrada es insuficiente.';
     if(scored && query.scenario!==undefined && !query.scenario?.valid)message=query.scenario?.message||'No se pudo cargar la aptitud.';
     if(scored && query.school?.enabled && query.scenario?.weights?.[0]>0 && !query.school.valid)
       message=query.school.message;
@@ -606,8 +608,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   function setScoreScenario(next,controls) {
     if(controls)scoreControls=controls;
     const previous=scenario;scenario=next;
-    if(committing || method.value==='nearby')return;
-    if(applied && applied.method!=='nearby' && applied.scenario===undefined) {
+    if(committing || !needsScores(method.value))return;
+    if(applied && needsScores(applied.method) && applied.scenario===undefined) {
       applied={...applied,scenario:next};calculate(applied);
     } else if(previous!==undefined && JSON.stringify(previous)!==JSON.stringify(next))pendingChanges();
   }
