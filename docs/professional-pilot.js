@@ -39,6 +39,44 @@ export function professionalPilotStats(source) {
     pearson:x.pearsonProfessionalHouseholdShareVsModeled2000IncomeShare,
     top10Overlap:x.top10Overlap};
 }
+// Recompute the descriptive relationship for the currently selected occupation
+// group and the actual mortgage-income threshold. Do not reuse the fixed $2,000
+// pilot statistic for another category or income band.
+function averagedRanks(values) {
+  const sorted=values.map((v,i)=>({v,i})).sort((a,b)=>a.v-b.v);
+  const ranks=new Array(values.length);
+  for(let j=0;j<sorted.length;){
+    let end=j+1;
+    while(end<sorted.length&&sorted[end].v===sorted[j].v)end++;
+    const rank=(j+end-1)/2+1;
+    for(let k=j;k<end;k++)ranks[sorted[k].i]=rank;
+    j=end;
+  }
+  return ranks;
+}
+function correlation(xs,ys) {
+  if(xs.length<3||xs.length!==ys.length)return null;
+  const avg=x=>x.reduce((a,b)=>a+b,0)/x.length,mx=avg(xs),my=avg(ys);
+  let cross=0,xx=0,yy=0;
+  for(let i=0;i<xs.length;i++){
+    const dx=xs[i]-mx,dy=ys[i]-my;
+    cross+=dx*dy;xx+=dx*dx;yy+=dy*dy;
+  }
+  return xx&&yy?cross/Math.sqrt(xx*yy):null;
+}
+export function professionalIncomeAssociation(rows) {
+  const data=(rows||[]).filter(r=>Number.isFinite(r.observedShare)&&
+    Number.isFinite(r.modeledHighIncomeShare)&&r.observedHouseholds>=50&&r.eligibleHouseholds>=100);
+  if(data.length<10)return {n:data.length,spearman:null,pearson:null,top10Overlap:null,
+    reliable:false};
+  const x=data.map(r=>r.observedShare),y=data.map(r=>r.modeledHighIncomeShare);
+  const top=(key)=>new Set([...data].sort((a,b)=>b[key]-a[key]).slice(0,10).map(r=>r.code));
+  const a=top('observedShare'),b=top('modeledHighIncomeShare');
+  return {n:data.length,pearson:correlation(x,y),
+    spearman:correlation(averagedRanks(x),averagedRanks(y)),
+    top10Overlap:[...a].filter(z=>b.has(z)).length,reliable:data.length>=30};
+}
+
 const $=id=>document.getElementById(id);
 const num=new Intl.NumberFormat('es-EC');
 const pct=new Intl.NumberFormat('es-EC',{style:'percent',maximumFractionDigits:1});
@@ -109,14 +147,20 @@ export function initProfessionalPilot({load}) {
     const res=rankProfessionalZones(source,zones,{group:group.value,order:ordering.value,
       limit:query.limit,minHouseholds:Math.max(50,query.minHouseholds)});
     list.replaceChildren();
-    const stats=professionalPilotStats(source);
+    const stats=professionalIncomeAssociation(res.all||[]);
+    const fixed=professionalPilotStats(source);
     status.textContent=res.matchedCount+' zonas de Guayaquil con conteo publicado · '+
       res.suppressedCount+' zonas con categoría protegida por supresión de valores pequeños. '+
-      (stats?.comparableZones? 'Prueba descriptiva sobre '+stats.comparableZones+
-      ' zonas: Spearman entre proporción de hogares con profesional e ingreso mensual estimado ≥$2.000 = '+
-      (stats.spearman==null?'no calculable':decimals.format(stats.spearman))+
-      '; coincidencia de top 10 = '+stats.top10Overlap+'. ':'')+
-      'La asociación no valida ingresos individuales ni demuestra dónde viven médicos.';
+      (stats.n>=10?'Comparación descriptiva para el grupo y tramo seleccionados: '+
+        'Spearman = '+(stats.spearman==null?'no calculable':decimals.format(stats.spearman))+
+        ', Pearson = '+(stats.pearson==null?'no calculable':decimals.format(stats.pearson))+
+        ', zonas comparables = '+stats.n+
+        ', coincidencia entre los primeros 10 por proporción = '+stats.top10Overlap+'. ':
+        'No hay suficientes zonas comparables para estimar correlaciones. ')+
+      (!stats.reliable?'La comparación es exploratoria por el tamaño del conjunto. ':'')+
+      (fixed?.comparableZones?'Referencia metodológica independiente dentro del mismo modelo: el piloto fijo '+
+        'de hogares con profesionales frente a ingreso ≥ $2.000 incluyó '+fixed.comparableZones+' zonas. ':'')+
+      'La correlación entre ocupación observada e ingreso modelado por edades no valida salarios individuales ni identifica médicos.';
     for(const [i,r] of res.rows.entries()){
       const item=document.createElement('li');
       const header=document.createElement('strong');
