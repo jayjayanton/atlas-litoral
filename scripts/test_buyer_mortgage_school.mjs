@@ -39,7 +39,7 @@ const schools=[
   {id:'u',name:'Colegio sin tarifario',lat:0,lon:.003,sector:'Particular',code:'0901'},
   {id:'r',name:'Escuela Fiscal Santa Elena',lat:0,lon:1,sector:'Fiscal',code:'2401'}
 ];
-const fees={rows:[{siteId:'a',period:'may2026',basis:'maximum',grades:['4egb'],monthly:110}]};
+const fees={rows:[{siteId:'a',period:'may2026',basis:'maximum',grades:['4egb'],monthly:120,enrollment:120,installments:10}]};
 const grid={radiiKm:[5],densityColumns:['school','all','public','private'],
   parishes:Object.fromEntries(areas.map(f=>[f.properties.code,
     [{count:1,means:[[.5,.4,.4,.4,0,0,0]],roadDeltaM:[]}]]))};
