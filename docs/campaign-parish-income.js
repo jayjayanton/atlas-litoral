@@ -125,6 +125,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   let campaignPoint, linkedPoint, sectorMode=false, anchorKey, choiceMade=false;
   let scenario, scoreControls, scores, scoreKey, shareUrl, lastIncomeKey;
   let applied, dirty=false, needsRender=false, committing=false, revision=0;
+  let previousRanking=null;
   let sourceGroup, preferredSource='', optionsRevision=0, lastNearbyBand='1';
   if(sectorIndex) {
     band.replaceChildren(...incomeBandLabels(sectorIndex.incomeCuts).map((name,i)=>new Option(name,String(i))));
@@ -213,6 +214,27 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       buttons.set(row.code,button);item.append(button);return item;
     }));
     output.hidden=false;
+    // Compare rankings only when the geographic division, income, reference and
+    // number of displayed places are unchanged. This distinguishes changed
+    // scores from a real change in the recommended parish shortlist.
+    const comparisonKey=JSON.stringify([query.method,query.band,query.lower,query.upper,
+      query.minShare,query.minScore,query.reference,urban,point?.lat,point?.lon,query.limit]);
+    if(previousRanking?.key===comparisonKey) {
+      const prior=previousRanking.rows;
+      const oldPositions=new Map(prior.map((row,i)=>[row.code,i]));
+      const newEntries=rows.filter(row=>!oldPositions.has(row.code)).length;
+      const positionsChanged=rows.filter((row,i)=>oldPositions.get(row.code)!==i).length;
+      const valuesChanged=rows.some((row,i)=>row.score!==prior[i]?.score || row.priority!==prior[i]?.priority);
+      if(!newEntries && !positionsChanged) {
+        status.textContent+=valuesChanged ?
+          ' Son las mismas parroquias en el mismo orden, aunque sus puntajes cambiaron.' :
+          ' Esta selección produce los mismos puntajes y el mismo orden.';
+      } else {
+        status.textContent+=' Respecto al cálculo anterior: '+newEntries+' parroquias nuevas y '+
+          positionsChanged+' posiciones diferentes en la lista.';
+      }
+    }
+    previousRanking={key:comparisonKey,rows:rows.map(row=>({code:row.code,score:row.score,priority:row.priority}))};
     drawMap({point,rows,areas,urban,reference,rowButtons:buttons,method:query.method});
   }
 
