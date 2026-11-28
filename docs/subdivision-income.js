@@ -42,7 +42,7 @@ export function subdivisionRowsFromZones({blocks,zones,parent,level='zone',zone=
   const eligible=raw.reduce((n,row)=>n+sum(row.homes),0);
   const candidates=level==='sector'?raw.map(row=>({
       code:row.code,kind:'Sector censal',name:'Zona '+row.zone.slice(6)+' · Sector '+row.code.slice(9),
-      parent,zone:row.zone,homes:row.homes,rings:[row.rings],position:row.position,
+      parent,zone:row.zone,homes:row.homes,rings:[row.rings],position:row.position,points:[row.position],
       residentPopulation:row.residents
     })):[...new Set(raw.map(row=>row.zone))].map(z=>{
       const members=raw.filter(row=>row.zone===z);
@@ -54,7 +54,7 @@ export function subdivisionRowsFromZones({blocks,zones,parent,level='zone',zone=
         lon:members.reduce((n,row)=>n+row.position.lon*sum(row.homes),0)/w
       }:bounds;
       return {code:z,kind:'Zona censal',name:'Zona '+z.slice(6),parent,zone:z,
-        homes:households,rings:members.map(row=>row.rings),position,
+        homes:households,rings:members.map(row=>row.rings),position,points:members.map(row=>row.position),
         residentPopulation:sum(members.map(row=>row.residents))};
     });
   const provinceCode=String(parent).startsWith('gye-')?'09':String(parent).slice(0,2);
