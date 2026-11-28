@@ -10,7 +10,6 @@ import {incomeBandLabels} from './income-map.js';
 import {groupMunicipalParishes} from './parishes.js';
 import {schoolCatalog,budgetedSchoolScores} from './school-targeting.js';
 import {initBuyerSchoolControls} from './school-finance-ui.js';
-import {initBuyerSchool} from './buyer-school.js';
 
 const $ = id => document.getElementById(id);
 const integer = new Intl.NumberFormat('es-EC');
@@ -586,22 +585,10 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       applied={...applied,scenario:next};calculate(applied);
     } else if(previous!==undefined && JSON.stringify(previous)!==JSON.stringify(next))pendingChanges();
   }
-  const buyerSchool=initBuyerSchool({
-    // A blank shared origin should not hide school options for the currently selected apartment.
-    getPoint:()=>pointFor(method.value,linkedPoint) || campaignPoint,
-    onUseIncome:floor=>{
-      method.value='target';band.value='range';
-      lower.value=String(floor);upper.value='100000';
-      minimum.value='';updateInputs();
-      panel.open=true;applyDraft(true);
-      panel.scrollIntoView({block:'start'});
-    }
-  });
   return {showBand,compareParish,setScoreScenario,setPoint(next,single) {
     const key=JSON.stringify([next?.lat,next?.lon,next?.name,next?.price,next?.reference,next?.temporary,single]);
     if(key===anchorKey)return;
     anchorKey=key;campaignPoint=next;sectorMode=single;buyer.setProject(next);
-    buyerSchool.refreshPoint();
     if(!panel.open){needsRender=true;return;}
     updateInputs();
     if(applied)calculate(applied);
