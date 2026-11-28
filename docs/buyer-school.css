@@ -1,0 +1,23 @@
+.buyer-school-panel{margin:16px 0 18px;border:1px solid #cfc0b1;border-radius:6px;background:#fffdf9;}
+.buyer-school-panel>summary{padding:12px 14px;font-weight:700;color:#523447;cursor:pointer;}
+.buyer-school-body{padding:0 14px 15px;line-height:1.45;}
+.buyer-school-body>.mini{margin:9px 0 13px;}
+.buyer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px;margin:12px 0;}
+.buyer-grid label{font-weight:650;font-size:.84rem;}
+.buyer-grid label small{display:block;font-weight:400;color:var(--dim);}
+.buyer-grid input,.buyer-grid select{display:block;width:100%;min-width:0;margin-top:4px;}
+.buyer-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px;margin:13px 0;}
+.buyer-metrics div{padding:8px 10px;background:#f5f3ef;border:1px solid #e1d9d1;border-radius:4px;}
+.buyer-metrics span{display:block;font-size:.78rem;color:#554a50;}
+.buyer-metrics strong{display:block;margin-top:5px;font-size:1.03rem;color:#234f53;font-variant-numeric:tabular-nums;}
+#buyer-income-floor{color:#234f53;font-weight:650;}
+#buyer-finance-error{color:#8c2c3a;}
+.buyer-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0;}
+.buyer-school-results{margin:10px 0;}
+#buyer-school-list{list-style:none;padding:0;display:grid;gap:7px;margin:8px 0;}
+#buyer-school-list li{padding:8px 10px;border-radius:4px;border:1px solid #dfd6cb;background:white;}
+#buyer-school-list strong{display:block;font-size:.91rem;color:#392f35;}
+#buyer-school-list span,#buyer-school-list small{display:block;font-size:.8rem;color:#514851;margin-top:3px;}
+#buyer-school-list a{display:inline-block;margin-top:5px;font-size:.8rem;}
+#buyer-school-status{color:#284c49;font-size:.86rem;}
+@media(max-width:600px){.buyer-school-body{padding-inline:11px}.buyer-grid input,.buyer-grid select{font-size:16px;}}
