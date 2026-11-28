@@ -12,6 +12,7 @@ import {zoneCodesFor,subdivisionRowsFromZones,rankSubdivisions,subdivisionFeatur
 import {buildLocalGrid,scoreSubdivisions} from './subdivision-suitability.js';
 import {schoolCatalog,budgetedSchoolScores} from './school-targeting.js';
 import {initBuyerSchoolControls} from './school-finance-ui.js';
+import {initProfessionalPilot} from './professional-pilot.js';
 import {suggestedIncomeFloor} from './mortgage-scenario.js';
 
 const $ = id => document.getElementById(id);
@@ -231,6 +232,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   }
   refreshParentOptions();
 
+  const professionPilot=initProfessionalPilot({load});
   function pointFor(query, shared) {
     return query!=='nearby' && shared!==undefined ? shared : campaignPoint;
   }
@@ -507,6 +509,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   function clearPending() {dirty=false;pending.textContent='';}
   function clearResult() {
     output.hidden=true;refCard.hidden=true;appliedBox.hidden=true;
+    professionPilot.hide();
     for(const id of ['province-comparison','parish-results-heading','parish-household-total','parish-pilot-link'])$(id).hidden=true;
     onProvinceComparison?.(null);
     shareUrl=undefined;share.disabled=true;
@@ -677,6 +680,10 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
           output.hidden=true;return;
         }
         showSubdivisionRows(fine,query,point);
+        // This view has observed occupation aggregates only at the complete
+        // Guayaquil census parish/zone level. Never infer profession by sector.
+        if(query.areaLevel==='zone' && query.parent==='090150')
+          void professionPilot.show(query,fine.base.rows);
         return;
       }
       const result=queryCampaignParishes({point,method:query.method,referenceCode:query.reference,band:bandIndex,
