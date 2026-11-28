@@ -1,4 +1,4 @@
-import {mortgageQuote,educationBudget,suggestedIncomeFloor,biessReference} from './mortgage-scenario.js';
+import {mortgageQuote,educationBudget,suggestedIncomeFloor,biessReference,shortestAffordableMortgage,compareMortgageTerms} from './mortgage-scenario.js';
 import {nearbyBudgetSchools,schoolCatalog} from './school-targeting.js';
 
 const $=id=>document.getElementById(id);
@@ -14,7 +14,7 @@ function fromLink(key,element,valid) {
 }
 export function initBuyerSchoolControls({onChange,onUseIncome}) {
   const ids=['buyer-price','buyer-appraisal','buyer-down','buyer-years','buyer-share','buyer-provider',
-    'buyer-bank-rate','buyer-household-income','buyer-children','buyer-school-percent',
+    'buyer-bank-rate','buyer-household-income','buyer-debts','buyer-children','buyer-school-percent',
     'buyer-manual-tuition','buyer-school-min','buyer-school-type','buyer-school-period',
     'buyer-school-grade','buyer-enable-schools'];
   const controls=ids.map($);
@@ -24,10 +24,11 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
   num('precio','buyer-price',1000,10000000);
   num('avaluo','buyer-appraisal',1000,10000000);
   num('entrada','buyer-down',0,99);
-  num('plazo','buyer-years',1,30);
+  num('plazo','buyer-years',1,25);
   num('cuota','buyer-share',1,40);
   num('tasa','buyer-bank-rate',0,40);
   num('ingresoNeto','buyer-household-income',1,1000000);
+  num('deudas','buyer-debts',0,1000000);
   num('hijos','buyer-children',1,10);
   num('educacion','buyer-school-percent',0,100);
   num('presupuestoColegio','buyer-manual-tuition',0,100000);
@@ -45,51 +46,90 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
     const provider=$('buyer-provider').value,price=amount('buyer-price'),appraisal=amount('buyer-appraisal');
     const quote=mortgageQuote({price,appraisal:appraisal??price,down:amount('buyer-down'),
       years:amount('buyer-years'),share:amount('buyer-share'),provider,
-      bankRate:amount('buyer-bank-rate')});
+      bankRate:amount('buyer-bank-rate'),existingDebts:amount('buyer-debts',0)});
     const budget=educationBudget(quote,{income:amount('buyer-household-income'),children:amount('buyer-children'),
       residualShare:amount('buyer-school-percent'),manualBudget:amount('buyer-manual-tuition')});
     const minFee=amount('buyer-school-min',0);
-    const message=!quote?'Revisa precio, avalúo, entrada, plazo, cuota y tasa del crédito. BIESS permite hasta 25 años en vivienda terminada.':
+    const message=!quote?'Revisa precio, avalúo, entrada, plazo, cuota y tasa del crédito. El máximo de los productos simulados es de 25 años.':
+      !quote.allowed?'No permitido: entrada insuficiente. El producto permite como máximo '+show(quote.cap)+
+        ' de préstamo con este avalúo. Entrada mínima '+show(quote.requiredDown)+' ('+quote.requiredDownPct.toFixed(1)+
+        ' %); faltan '+show(quote.deficit)+' de capital propio.':
       !budget?'Revisa el ingreso del hogar, número de estudiantes y presupuesto escolar.':
       !Number.isFinite(minFee)||minFee<0||minFee>budget.perChild?
         'La pensión mínima no puede superar el presupuesto mensual por estudiante.':'';
-    return {quote,budget,valid:!message,message,
+    return {quote,budget,valid:!message,financingValid:!!quote?.allowed,message,
       enabled:$('buyer-enable-schools').checked,
       minFee, maxFee:budget?.perChild??0,scope:$('buyer-school-type').value,
       period:$('buyer-school-period').value,grade:$('buyer-school-grade').value};
   }
   function preview() {
-    const {quote,budget,message,enabled}=readDraft();
+    const state=readDraft(),{quote,budget,message,enabled}=state;
+    const income=amount('buyer-household-income');
     $('buyer-bank-rate-field').hidden=$('buyer-provider').value!=='bank';
     $('buyer-finance-status').textContent=message;
-    $('buyer-income-use').disabled=!!message || (quote?.incomeRequired>=100000);
-    $('buyer-credit-result').hidden=!!message;
-    if(message)return;
+    $('buyer-income-use').disabled=!state.financingValid||!!message||quote.incomeRequired>=100000;
+    $('buyer-min-down-use').hidden=!(quote&&!quote.allowed);
+    $('buyer-shortest-use').disabled=!state.financingValid||!Number.isFinite(income);
+    $('buyer-term-details').hidden=!state.financingValid;
+    $('buyer-term-rows').replaceChildren();
+    $('buyer-credit-result').hidden=!quote;
     $('buyer-credit-result').replaceChildren();
-    const rows=[
-      ['Préstamo máximo referencial del escenario',show(quote.cap)],
-      ['Préstamo simulado con la entrada elegida',show(quote.principal)],
-      ['Entrada mínima efectiva de este escenario',show(quote.cashRequired)],
-      ['Tasa nominal referencial',quote.annualRate.toFixed(2).replace('.',',')+' %'],
+    $('buyer-credit-hint').textContent='';
+    $('buyer-shortest-note').textContent='';
+    if(!quote)return;
+    const rows=quote.allowed?[
+      ['Préstamo máximo permitido por producto',show(quote.cap)],
+      ['Préstamo solicitado con la entrada indicada',show(quote.principal)],
+      ['Entrada elegida',show(quote.cashRequired)+' ('+quote.down+' %)'],
+      ['Entrada mínima por producto',show(quote.requiredDown)+' ('+quote.requiredDownPct.toFixed(1)+' %)'],
+      ['Tasa nominal anual según monto y plazo',quote.annualRate.toFixed(2)+' %'],
       ['Cuota mensual de capital e interés',show(quote.payment)],
-      ['Ingreso neto mensual requerido al '+quote.share+' %',show(quote.incomeRequired)],
-      ['Presupuesto escolar mensual por estudiante',show(budget.perChild)]
+      ['Ingreso neto mensual mínimo (cuota '+quote.share+' %)',show(quote.incomeRequired)],
+      ['Interés total a lo largo del plazo',show(quote.totalInterest)],
+      ['Presupuesto escolar mensual por estudiante',show(budget?.perChild)]
+    ]:[
+      ['Tope de préstamo para este producto',show(quote.cap)],
+      ['Préstamo solicitado',show(quote.principal)],
+      ['Entrada mínima necesaria',show(quote.requiredDown)+' ('+quote.requiredDownPct.toFixed(1)+' %)'],
+      ['Entrada disponible',show(quote.cashAvailable)],
+      ['Capital adicional faltante',show(quote.deficit)]
     ];
     const dl=document.createElement('dl');dl.className='buyer-results';
     for(const [name,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');
       dt.textContent=name;dd.textContent=value;dl.append(dt,dd);}
     $('buyer-credit-result').append(dl);
+    if(!quote.allowed){
+      $('buyer-credit-hint').textContent='No permitido con la entrada indicada en este producto. No se calcula un ingreso financiable sobre un préstamo rechazado por monto.';
+      return;
+    }
+    const options={price:quote.price,appraisal:quote.appraisal,down:quote.down,share:quote.share,
+      provider:quote.provider,bankRate:amount('buyer-bank-rate'),existingDebts:quote.existingDebts};
+    for(const term of compareMortgageTerms(options)){
+      const tr=document.createElement('tr');
+      if(term.years===quote.years)tr.className='buyer-active-term';
+      for(const value of [term.years+' años',term.annualRate.toFixed(2)+' %',show(term.payment),
+        show(term.incomeRequired),show(term.totalInterest)]){
+        const td=document.createElement('td');td.textContent=value;tr.append(td);
+      }
+      $('buyer-term-rows').append(tr);
+    }
     $('buyer-credit-hint').textContent=(quote.provider==='biess'?
-      'BIESS noviembre 2026 · 25 años máx. · máximo hipotecario y tasa según monto aprobado y avalúo estimado. '+
-        (quote.premierNotApplicable?'Credicasa 2,99 % no aplica a este precio. ':'')+
-        (quote.maxByProvider?'El tope BIESS requiere una entrada mayor que la seleccionada. ':''):
-      'Banco privado: tasa configurable, no es una oferta de una institución. ')+
-      'La simulación no incluye seguros, impuestos, costos de escritura ni otras deudas. '+
-      'El presupuesto escolar usa '+(budget.manual?'el importe mensual indicado':'el '+amount('buyer-school-percent')+
-       ' % del dinero restante después de pagar la hipoteca')+'. '+
-      (enabled?'Al calcular se filtra el componente escolar si tiene un peso mayor a cero.':'El puntaje de escuelas mantiene su cobertura original.');
+      'BIESS · tarifario noviembre 2026, tramos por monto aprobado y avalúo comercial. ':
+      'Banco Guayaquil Casafácil · financiación máxima 80 %; tasa manual, no es una oferta. ')+
+      'Una entrada mayor NO acorta automáticamente el plazo. Debes elegir un plazo más corto o una cuota mayor. '+
+      'No se incluyen seguros, impuestos, gastos legales ni reajustes futuros de tasa. '+
+      (budget?.manual?'El presupuesto escolar es manual.':'El presupuesto escolar corresponde al porcentaje elegido del saldo después de deudas y cuota. ')+
+      (enabled?'El puntaje escolar utiliza ese presupuesto si el criterio escuelas está activo.':'No se restringen escuelas por tarifa.');
+    if(Number.isFinite(income)){
+      const shortest=shortestAffordableMortgage(options,income);
+      $('buyer-shortest-note').textContent=shortest?
+        'Con ingreso '+show(income)+' el plazo entero más corto al '+quote.share+' % sería '+shortest.years+
+          ' años: cuota '+show(shortest.payment)+', interés total '+show(shortest.totalInterest)+'.':
+        'Con ese ingreso no hay un plazo viable de hasta 25 años bajo el límite de cuota.';
+      $('buyer-shortest-use').disabled=!shortest;
+    }else $('buyer-shortest-note').textContent='Ingresa un ingreso neto mensual para calcular el plazo más corto; no se supone automáticamente.';
     $('buyer-income-use').textContent=quote.incomeRequired>=100000?
-      'El ingreso necesario supera el rango disponible de $100.000':
+      'Ingreso requerido fuera del rango estadístico disponible':
       'Usar ingreso de referencia desde '+show(suggestedIncomeFloor(quote))+' mensuales';
   }
   function setProject(next) {
@@ -141,9 +181,24 @@ export function initBuyerSchoolControls({onChange,onUseIncome}) {
     item.addEventListener('input',()=>{if(item.id==='buyer-price')priceEdited=true;preview();onChange?.();});
     item.addEventListener('change',()=>{preview();onChange?.();});
   }
+  $('buyer-min-down-use').onclick=()=> {
+    const quote=readDraft().quote;
+    if(!quote||quote.allowed)return;
+    $('buyer-down').value=String(Math.ceil(quote.requiredDownPct*10-1e-9)/10);
+    preview();onChange?.();
+  };
+  $('buyer-shortest-use').onclick=()=> {
+    const quote=readDraft().quote,income=amount('buyer-household-income');
+    if(!quote?.allowed||!Number.isFinite(income))return;
+    const shortest=shortestAffordableMortgage({price:quote.price,appraisal:quote.appraisal,
+      down:quote.down,share:quote.share,provider:quote.provider,bankRate:amount('buyer-bank-rate'),
+      existingDebts:quote.existingDebts},income);
+    if(!shortest)return;
+    $('buyer-years').value=String(shortest.years);preview();onChange?.();
+  };
   $('buyer-income-use').onclick=()=> {
     const {quote,valid}=readDraft();
-    if(valid && quote.incomeRequired<100000)onUseIncome?.(suggestedIncomeFloor(quote));
+    if(quote?.allowed && valid && quote.incomeRequired<100000)onUseIncome?.(suggestedIncomeFloor(quote));
   };
   preview();
   return {readDraft,preview,setProject,renderSchools,reference:biessReference};
