@@ -302,7 +302,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   function queryUrl(query,reference,point,urban) {
     const url=new URL(location.href);
     url.search='';url.hash=panel.id;
-    const params=url.searchParams,config=query.scenario;
+    const params=url.searchParams,config=query.scenario??{preset:'balanced',weights:[33,33,33,0,0,0],radius:5,scope:'all',limit:3};
     params.set('comparar',Object.keys(searchModes).find(key=>searchModes[key]===query.method));
     if(reference)params.set('referencia',reference.code);
     else if(query.method==='minimum')params.set('minPuntaje',String(query.minScore));
