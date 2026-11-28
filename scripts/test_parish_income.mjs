@@ -219,3 +219,28 @@ test('independent school and hospital presets can change the top parish with the
   assert.equal(school[0].priority, 90*.08);
   assert.equal(hospital[0].priority, 90*.08);
 });
+
+test('mortgage-income ranking can run with no reference point and is independent of schools and hospitals',()=>{
+  const areas=[parish('090151',-.005),parish('090152',.2),parish('090153',.4)];
+  const households={
+    '090151':[100,0,0,0,0],'090152':[0,100,0,0,0],'090153':[0,0,100,0,0]
+  };
+  const provinces={'09':[
+    {shares:[.01]},{shares:[.18]},{shares:[.10]},{shares:[.02]}
+  ]};
+  const values=new Map([
+    ['090151',{score:100,cells:2,validCells:2}],
+    ['090152',{score:10,cells:2,validCells:2}],
+    ['090153',{score:60,cells:2,validCells:2}]
+  ]);
+  const base={point:null,band:0,parishes:areas,households,provinces,scores:values,limit:10};
+  const income=queryCampaignParishes({...base,method:'buyer'});
+  assert.deepEqual(income.rows.map(x=>x.code),['090152','090153','090151']);
+  assert.equal(income.rows[0].share,.18);
+  assert.equal(income.rows[0].priority,18);
+  assert.equal(income.rows[0].score,undefined);
+  const combined=queryCampaignParishes({...base,method:'buyer-suitability'});
+  assert.deepEqual(combined.rows.map(x=>x.code),['090153','090152','090151']);
+  assert.equal(combined.rows[0].priority,6);
+  assert.equal(queryCampaignParishes({...base,method:'nearby'}).rows.length,0);
+});
