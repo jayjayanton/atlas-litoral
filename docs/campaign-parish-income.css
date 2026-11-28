@@ -101,3 +101,15 @@
   .buyer-results dt{font-size:.78rem}
   .buyer-results dd{font-size:.8rem}
 }
+
+
+#parish-buyer-income-info:not([hidden]){margin:10px 0;padding:9px 12px;border:1px solid #baa8a8;border-radius:5px;background:#fffaf5}
+#buyer-term-details{margin:7px 0 12px;font-size:.83rem}
+#buyer-term-details>summary{font-weight:650;cursor:pointer;margin:7px 0}
+#buyer-term-details table{font-variant-numeric:tabular-nums;width:100%;min-width:480px}
+#buyer-term-details td,#buyer-term-details th{padding:7px 8px;text-align:right}
+#buyer-term-details td:first-child,#buyer-term-details th:first-child{text-align:left}
+#buyer-term-details .buyer-active-term{background:#efe6e2;font-weight:700}
+#buyer-finance-status:not(:empty){color:#9c354e;font-weight:650}
+#buyer-min-down-use:not([hidden]){display:inline-block;margin:4px 0 8px}
+#buyer-shortest-use{margin:7px 0}
