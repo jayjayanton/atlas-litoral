@@ -30,17 +30,30 @@ class Home:
     weight:float
     fold:int
 
-def csv_rows(path):
+def csv_rows(path,rejected=None):
     with open(path,encoding='utf-8-sig',newline='') as f:
         header=f.readline()
         sep=';' if header.count(';')>header.count(',') else ','
         f.seek(0)
-        reader=csv.DictReader(f,delimiter=sep)
-        if not reader.fieldnames:raise ValueError('Empty CSV')
-        fields=[x.strip().casefold() for x in reader.fieldnames]
+        reader=csv.reader(f,delimiter=sep)
+        fields=[x.strip().casefold() for x in next(reader,[])]
+        if not fields:raise ValueError('Empty CSV')
         if len(set(fields))!=len(fields):raise ValueError('Duplicate headers')
         for row in reader:
-            yield {k.strip().casefold():str(v or '').strip() for k,v in row.items() if k is not None}
+            if len(row)!=len(fields):
+                if rejected is None:raise ValueError('Malformed household row')
+                # In this release two persons CSV rows have extra delimiters
+                # in occupation descriptions, AFTER the leading household keys.
+                # Exclude the entire affected household, not just that member.
+                # Verify the identifying prefix without logging it.
+                pi,hi=fields.index('provincia'),fields.index('identif_hog')
+                if len(row)<=max(pi,hi) or not row[hi].strip() or not row[pi].strip().isdigit():
+                    raise ValueError('Malformed row with unverified household key')
+                province=row[pi].strip().zfill(2)
+                if not 1<=int(province)<=24:raise ValueError('Malformed row province invalid')
+                rejected.add((province,row[hi].strip()))
+                continue
+            yield dict(zip(fields,(v.strip() for v in row)))
 
 def number(s):
     n=float(s.replace(',','.'))
@@ -71,8 +84,9 @@ def load_homes(persons,households,occupation,fmt,employment=None,employed_values
     employment=employment.casefold() if employment else None
     psu=psu.casefold() if psu else None
     people={}
+    malformed=set()
     counters=collections.Counter()
-    for r in csv_rows(persons):
+    for r in csv_rows(persons,malformed):
         need={'provincia','identif_hog','p04','p05',occupation}
         if employment:need.add(employment)
         if not need<=r.keys():raise ValueError('Missing person columns: '+str(need-r.keys()))
@@ -96,6 +110,8 @@ def load_homes(persons,households,occupation,fmt,employment=None,employed_values
         if group is not None:counters['valid_occupation_people']+=1
         if group==2:
             h['pro']=True;counters['professional_people']+=1
+    counters['malformed_person_households_national']=len(malformed)
+    if len(malformed)>10:raise ValueError('Too many malformed person households; source audit required')
     seen=set();out=[]
     for r in csv_rows(households):
         need={'provincia','identif_hog','ing_mon_cor','fexp'}
@@ -106,6 +122,8 @@ def load_homes(persons,households,occupation,fmt,employment=None,employed_values
         if key in seen:raise ValueError('Duplicate survey household')
         seen.add(key)
         counters['survey_households']+=1
+        if key in malformed:
+            counters['excluded_malformed_households']+=1;continue
         h=people.get(key)
         if not h or h['age'] is None or not r['ing_mon_cor'] or not r['fexp']:
             counters['excluded_missing']+=1;continue
