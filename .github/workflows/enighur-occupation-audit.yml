@@ -1,0 +1,77 @@
+name: Audit ENIGHUR occupation income survey
+on:
+  push:
+    paths:
+      - .github/workflows/enighur-occupation-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Inspect official survey CSV schema and occupation fields
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import urllib.request, zipfile, io, csv, tempfile, os, collections, re
+          URL='https://www.ecuadorencifras.gob.ec/documentos/web-inec/Estadisticas_Sociales/enighur/2024-2025/DATOS_ABIERTOS_ENIGHUR_v1.zip'
+          def get_range(start,end):
+              r=urllib.request.urlopen(urllib.request.Request(URL,headers={'Range':f'bytes={start}-{end}','Accept-Encoding':'identity','User-Agent':'AtlasLitoral research'}),timeout=60)
+              if r.status!=206: r.close(); raise RuntimeError('Range not supported')
+              size=int(r.headers['Content-Range'].split('/')[-1])
+              b=r.read(); r.close()
+              if len(b)!=end-start+1:raise ValueError('Incomplete range')
+              return size,b
+          class Remote(io.RawIOBase):
+              def __init__(self):
+                  self.size,_=get_range(0,0);self.pos=0
+                  print('ZIP_RANGE_SIZE',self.size,flush=True)
+              def seekable(self):return True
+              def readable(self):return True
+              def tell(self):return self.pos
+              def seek(self,n,whence=0):
+                  self.pos=(0 if whence==0 else self.pos if whence==1 else self.size)+n
+                  return self.pos
+              def read(self,n=-1):
+                  if n<0:n=self.size-self.pos
+                  n=min(n,self.size-self.pos)
+                  if n<=0:return b''
+                  _,b=get_range(self.pos,self.pos+n-1);self.pos+=len(b);return b
+          try:
+              z=zipfile.ZipFile(Remote())
+              print('REMOTE_ZIP_SUPPORTED',flush=True)
+          except Exception as e:
+              print('FALLBACK_DOWNLOAD',str(e),flush=True)
+              fn='/tmp/enighur.zip'
+              urllib.request.urlretrieve(URL,fn)
+              print('DOWNLOAD_BYTES',os.path.getsize(fn),flush=True)
+              z=zipfile.ZipFile(fn)
+          for m in z.infolist():
+              if re.search(r'(PERSONAS|HOGARES_AGREGADOS|DICCIONARIO|METADATO)',m.filename,re.I):
+                  print('MEMBER',m.filename,m.file_size,m.compress_size,flush=True)
+          for target in ['ENIGHUR_F1_PERSONAS.CSV','ENIGHUR25_HOGARES_AGREGADOS.CSV']:
+              members=[m for m in z.namelist() if m.upper().endswith('/'+target) or m.upper()==target]
+              if len(members)!=1: print('MISSING_OR_AMBIGUOUS',target,members,flush=True);continue
+              print('TARGET',members[0],flush=True)
+              with z.open(members[0]) as f:
+                  head=f.readline().decode('utf-8-sig')
+                  sep=';' if head.count(';')>head.count(',') else ','
+                  fields=next(csv.reader([head],delimiter=sep))
+                  print('FIELDS',fields,flush=True)
+                  print('DELIMITER',repr(sep),flush=True)
+                  # Only aggregate category distributions, not personal identifiers.
+                  occ=[k for k in fields if re.search(r'grupo|ocup|ciuo|condact|rama|congl|upm|estrato|^P(4[0-9]|5[0-9]|6[0-9])',k,re.I)]
+                  print('CANDIDATES',occ,flush=True)
+                  hist={k:collections.Counter() for k in occ if not re.search(r'congl|upm|estrato',k,re.I)}
+                  reader=csv.DictReader(io.TextIOWrapper(f,encoding='utf-8',newline=''),fieldnames=fields,delimiter=sep)
+                  n=0
+                  for row in reader:
+                      if row.get('PROVINCIA','').strip().zfill(2) not in ('09','24'):continue
+                      n+=1
+                      for k,c in hist.items():c[row[k]]+=1
+                  print('REGION_PERSON_OR_HOUSEHOLDS',n,flush=True)
+                  for k,c in hist.items():print('VALUE_FREQ',k,len(c),c.most_common(10),flush=True)
+          PY
