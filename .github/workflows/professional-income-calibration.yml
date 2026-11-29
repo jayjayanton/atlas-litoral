@@ -1,0 +1,74 @@
+name: Calibrate occupation-aware household income
+on:
+  push:
+    paths:
+      - .github/workflows/professional-income-calibration.yml
+      - scripts/calibrate_professional_income.py
+      - scripts/test_calibrate_professional_income.py
+      - scripts/extract_enighur_income_tables.py
+  workflow_dispatch:
+    inputs:
+      occupation_column:
+        description: Verified primary-occupation variable in ENIGHUR_F1_PERSONAS
+        required: false
+        default: ''
+      occupation_format:
+        description: major or ciuo4 (from dictionary)
+        type: choice
+        options: [major, ciuo4]
+        default: major
+      employment_column:
+        description: Documented current employment filter (optional when occupation only applies to current employed)
+        required: false
+        default: ''
+      employed_value:
+        description: Documented employed code if employment field is supplied
+        required: false
+        default: ''
+      psu_column:
+        description: Verified conglomerate / PSU variable (optional)
+        required: false
+        default: ''
+      documentation:
+        description: Official occupation field / coding evidence
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test weighted calibration and nested holdout on synthetic observations
+        run: python -m unittest discover -s scripts -p test_calibrate_professional_income.py -v
+      - name: Extract only the two official survey tables
+        run: python -u scripts/extract_enighur_income_tables.py --output-dir /tmp/enighur
+      - name: Validate documented occupation schema before fitting
+        env:
+          OCC: ${{ inputs.occupation_column }}
+          FMT: ${{ inputs.occupation_format }}
+          EMP: ${{ inputs.employment_column }}
+          VALUE: ${{ inputs.employed_value }}
+          PSU: ${{ inputs.psu_column }}
+          DOC: ${{ inputs.documentation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$OCC" || -z "$DOC" ]]; then
+            echo 'No occupation field has been verified in the published survey schema. Stop without inventing any results.'
+            exit 0
+          fi
+          extra=()
+          if [[ -n "$EMP" ]]; then extra+=(--employment-column "$EMP" --employed-value "$VALUE"); fi
+          if [[ -n "$PSU" ]]; then extra+=(--psu-column "$PSU"); fi
+          python -u scripts/calibrate_professional_income.py /tmp/enighur/ENIGHUR25_HOGARES_AGREGADOS.csv /tmp/enighur/ENIGHUR_F1_PERSONAS.csv \
+            --occupation-column "$OCC" --occupation-format "$FMT" --occupation-documentation "$DOC" "${extra[@]}" \
+            --output /tmp/professional-income-calibration.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: professional-income-calibration-aggregate
+          path: /tmp/professional-income-calibration.json
+          if-no-files-found: ignore
+          retention-days: 7
