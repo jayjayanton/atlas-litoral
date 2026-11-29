@@ -11,12 +11,12 @@ on:
       occupation_column:
         description: Verified primary-occupation variable in ENIGHUR_F1_PERSONAS
         required: false
-        default: ''
+        default: 'PA20_2'
       occupation_format:
         description: major or ciuo4 (from dictionary)
         type: choice
         options: [major, ciuo4]
-        default: major
+        default: ciuo4
       employment_column:
         description: Documented current employment filter (optional when occupation only applies to current employed)
         required: false
@@ -26,9 +26,9 @@ on:
         required: false
         default: ''
       psu_column:
-        description: Verified conglomerate / PSU variable (optional)
+        description: Verified conglomerate / PSU variable
         required: false
-        default: ''
+        default: 'Identif_upm'
       documentation:
         description: Official occupation field / coding evidence
         required: false
@@ -47,12 +47,12 @@ jobs:
         run: python -u scripts/extract_enighur_income_tables.py --output-dir /tmp/enighur
       - name: Validate documented occupation schema before fitting
         env:
-          OCC: ${{ inputs.occupation_column }}
-          FMT: ${{ inputs.occupation_format }}
+          OCC: ${{ inputs.occupation_column || 'PA20_2' }}
+          FMT: ${{ inputs.occupation_format || 'ciuo4' }}
           EMP: ${{ inputs.employment_column }}
           VALUE: ${{ inputs.employed_value }}
-          PSU: ${{ inputs.psu_column }}
-          DOC: ${{ inputs.documentation }}
+          PSU: ${{ inputs.psu_column || 'Identif_upm' }}
+          DOC: ${{ inputs.documentation || 'Official ENIGHUR_Diccionario_BDD_Primarias.xlsx, ENIGHUR_F1_PERSONAS: PA20_2 Código grupo de ocupación - Ocupación Principal (F4); CIUO-08; Identif_upm Conglomerado (F12). Verified in source audit run 46211431941.' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -66,6 +66,18 @@ jobs:
           python -u scripts/calibrate_professional_income.py /tmp/enighur/ENIGHUR25_HOGARES_AGREGADOS.csv /tmp/enighur/ENIGHUR_F1_PERSONAS.csv \
             --occupation-column "$OCC" --occupation-format "$FMT" --occupation-documentation "$DOC" "${extra[@]}" \
             --output /tmp/professional-income-calibration.json
+      - name: Emit aggregate calibration result only for review
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('/tmp/professional-income-calibration.json')
+          if not p.exists():raise SystemExit('No calibration result')
+          obj=json.loads(p.read_text())
+          s=json.dumps(obj,ensure_ascii=True,separators=(',',':'))
+          for i in range(0,len(s),1200):
+              print(f'CALIBRATION_CHUNK {i//1200:04d} {s[i:i+1200]}')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: professional-income-calibration-aggregate
