@@ -52,7 +52,7 @@ jobs:
           EMP: ${{ inputs.employment_column }}
           VALUE: ${{ inputs.employed_value }}
           PSU: ${{ inputs.psu_column || 'Identif_upm' }}
-          DOC: ${{ inputs.documentation || 'Official ENIGHUR_Diccionario_BDD_Primarias.xlsx, ENIGHUR_F1_PERSONAS: PA20_2 Código grupo de ocupación - Ocupación Principal (F4); CIUO-08; Identif_upm Conglomerado (F12). Verified in source audit run 46211431941.' }}
+          DOC: ${{ inputs.documentation || 'Official ENIGHUR_Diccionario_BDD_Primarias.xlsx, ENIGHUR_F1_PERSONAS / PA20_2 Código grupo de ocupación - Ocupación Principal (F4); CIUO-08; Identif_upm Conglomerado (F12). Verified in source audit run 46211431941.' }}
         shell: bash
         run: |
           set -euo pipefail
