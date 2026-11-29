@@ -13,6 +13,7 @@ import {buildLocalGrid,scoreSubdivisions} from './subdivision-suitability.js';
 import {schoolCatalog,budgetedSchoolScores} from './school-targeting.js';
 import {initBuyerSchoolControls} from './school-finance-ui.js';
 import {initProfessionalPilot} from './professional-pilot.js';
+import {occupationAdjustedRows} from './professional-income-model.js';
 import {suggestedIncomeFloor} from './mortgage-scenario.js';
 
 const $ = id => document.getElementById(id);
@@ -253,6 +254,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     $('parish-manual-income-field').hidden=fromMortgage;
     const mortgageState=buyer.readDraft(),floor=suggestedIncomeFloor(mortgageState.quote);
     $('parish-buyer-income-info').hidden=!fromMortgage;
+    $('parish-income-model-field').hidden=!(fromMortgage&&subdivisionLevel.value==='zone'&&parentSelect.value==='090150');
     if(fromMortgage)$('parish-buyer-income-info').textContent=floor!==null&&floor<100000?
       'Filtro automático estimado: hogares con ingreso monetario desde $'+integer.format(floor)+
       ' por mes, derivado de la cuota hipotecaria. ENIGHUR no confirma la aprobación de un crédito.':
@@ -385,7 +387,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       division:group.value,autoDivision:!choiceMade,sharedPoint:linkedPoint,
       scenario:scoreControls?.readDraft()??scenario,school,
       areaLevel:subdivisionLevel.value,parent:parentSelect.value,zone:zoneSelect.value,
-      minHouseholds:subdivisionMin.valueAsNumber,subdivisionOrder:subdivisionOrder.value};
+      minHouseholds:subdivisionMin.valueAsNumber,subdivisionOrder:subdivisionOrder.value,
+      incomeModel:fromMortgage&&subdivisionLevel.value==='zone'&&parentSelect.value==='090150'?
+        $('parish-income-model').value:'age'};
   }
 
   function queryUrl(query,reference,point,urban) {
@@ -403,6 +407,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       if(query.areaLevel==='sector')params.set('zonaDesglose',query.zone);
       params.set('minHogares',String(query.minHouseholds));
       if(query.subdivisionOrder!=='households')params.set('ordenDesglose',query.subdivisionOrder);
+      if(query.incomeModel==='occupation')params.set('ingresoModelo','occupation');
     }
     params.set('origen',point?point.lat+','+point.lon:'');
     params.set('modelo',config.preset);
@@ -546,7 +551,16 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       index:sectorIndex,innerPoints:subdivisionPointIndex,municipal:municipality,
       band:bandIndex,provinces,minHouseholds:query.minHouseholds,point});
     const needsModel=needsScores(query.method);
-    let rows=base.rows;
+    let rows=base.rows,calibrationState={applied:false,reason:'age_only'};
+    if(query.incomeModel==='occupation'){
+      const [calibration,occupation]=await Promise.all([
+        load('professional-income-calibration.json').catch(()=>null),
+        load('occupation-guayaquil-zones-2022.json').catch(()=>null)
+      ]);
+      if(ticket!==revision)return null;
+      calibrationState=occupationAdjustedRows(rows,calibration,occupation,query);
+      rows=calibrationState.rows;
+    }
     if(needsModel){
       fineGridPromise??=Promise.all([
         load('infra/grid.json'),load('infra/density.json'),
@@ -566,11 +580,11 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     const parentFeature=municipality||parishes.find(f=>f.properties.code===parent);
     const features=result.rows.map(subdivisionFeature).filter(Boolean);
     if(features.length!==result.rows.length)throw Error('No se pudieron reconstruir algunos límites censales.');
-    return {result,features,parentFeature,base};
+    return {result,features,parentFeature,base,calibrationState};
   }
 
   function showSubdivisionRows(response,query,point) {
-    const {result,features,parentFeature,base}=response;
+    const {result,features,parentFeature,base,calibrationState}=response;
     const buttons=new Map(),isScore=needsScores(query.method);
     const kind=query.areaLevel==='sector'?'sectores':'zonas';
     list.setAttribute('aria-label','Subdivisiones por ingreso estimado y aptitud');
@@ -585,6 +599,11 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       button.append(element('small',percent.format(row.share)+' · ≈ '+
         integer.format(Math.round(row.estimatedHouseholds))+' de '+
         integer.format(row.eligibleHouseholds)+' hogares estimados en este tramo'));
+      if(row.incomeModel==='occupation')button.append(element('small',
+        'Edad sola: '+percent.format(row.baselineShare)+' (≈ '+integer.format(Math.round(row.baselineEstimatedHouseholds))+
+        ' hogares) · Con profesionales: '+percent.format(row.share)+' (≈ '+
+        integer.format(Math.round(row.estimatedHouseholds))+' hogares estimados) · '+
+        integer.format(row.professionalHouseholds)+' hogares con profesionales observados.'));
       if(isScore)button.append(element('small','Aptitud local aproximada '+scoreText(row.score)+
         ' · '+row.validCells+' de '+row.cells+' muestras cercanas de la malla de 500 m'));
       if(row.eligibleSchools!=null)button.append(element('small','Escuelas compatibles en muestras de proximidad: '+row.eligibleSchools));
@@ -601,7 +620,12 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       integer.format(result.matchedCount)+' coincidencias · '+base.discarded+
       ' excluidos por mínimo de '+integer.format(query.minHouseholds)+
       ' hogares o falta de datos; '+integer.format(base.rawSectors)+' sectores censales examinados. '+
-      'El ingreso se estima por composición de edades, NO por salarios medidos en el sector. '+
+      (calibrationState?.applied?'Modelo de ingreso: edad + ocupación (experimental, validado en encuesta); '+
+        integer.format(calibrationState.adjusted)+' de '+integer.format(calibrationState.total)+' zonas comparables, cobertura de hogares '+
+        percent.format(calibrationState.coverage)+'. Se omiten '+integer.format(calibrationState.excluded)+' zonas sin bases comparables o con valores protegidos. ':
+        query.incomeModel==='occupation'?'Se conserva edad sola: '+({threshold:'el umbral no superó la prueba de validación',coverage:'cobertura censal insuficiente para el ajuste',unverified:'calibración o datos ocupacionales no verificados',scope:'ámbito fuera del piloto'}[calibrationState?.reason]||'ajuste no disponible')+'. ':
+        'Ingreso estimado por composición de edades. ')+
+      'No son salarios observados en la zona ni hogares aprobados por BIESS. '+
       (isScore?'La aptitud usa muestras de una malla de 500 m, no mediciones exactas a nivel de sector.':'');
     output.hidden=false;
     drawMap({point,rows:result.rows,areas:features,
@@ -668,6 +692,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
         applyIncome(query,provinces,bandIndex);
         buyer.renderSchools(schoolData,feeData,{...query.school,radius:config?.radius||5},point);
         showApplied(query,{rows:fine.result.rows},point);
+        if(query.incomeModel==='occupation')$('parish-applied-filters').textContent+=fine.calibrationState?.applied?
+          ' · Ingreso: edad + ocupación, modelo experimental':' · Ingreso: edad sola (ajuste no habilitado para esta consulta)';
         $('province-comparison').hidden=true;
         onProvinceComparison?.(null); // Province summary only belongs to whole-parish comparison.
         share.hidden=query.method==='nearby'||!shareQuery;
@@ -805,6 +831,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     }
     if(queryParams.has('zonaDesglose'))refreshZoneOptions(false);
     if(queryParams.has('minHogares'))subdivisionMin.value=queryParams.get('minHogares');
+    if(queryParams.get('ingresoModelo')==='occupation')$('parish-income-model').value='occupation';
     if(['share','households'].includes(queryParams.get('ordenDesglose')))
       subdivisionOrder.value=queryParams.get('ordenDesglose');
     resultLimit.value=queryParams.get('limite')==='10'?'10':'5';

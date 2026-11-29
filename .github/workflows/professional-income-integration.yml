@@ -1,0 +1,25 @@
+name: Validate occupation income model integration
+on:
+  push:
+    paths:
+      - docs/professional-income-model.js
+      - docs/campaign-parish-income.js
+      - docs/data/professional-income-calibration.json
+      - scripts/test_professional_income_model.mjs
+      - .github/workflows/professional-income-integration.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify all zone adjustments, fallback, and combined ranking against real aggregates
+        run: node --test scripts/test_professional_income_model.mjs scripts/test_subdivision_income.mjs scripts/test_professional_pilot.mjs
+      - name: Check module syntax
+        run: node --check docs/campaign-parish-income.js && node --check docs/professional-income-model.js
