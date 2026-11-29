@@ -45,6 +45,34 @@ jobs:
         run: python -m unittest discover -s scripts -p test_calibrate_professional_income.py -v
       - name: Extract only the two official survey tables
         run: python -u scripts/extract_enighur_income_tables.py --output-dir /tmp/enighur
+      - name: Check actual CSV record widths and occupation code integrity
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv,collections,re
+          p='/tmp/enighur/ENIGHUR_F1_PERSONAS.csv'
+          with open(p,encoding='utf-8-sig',newline='') as f:
+              reader=csv.reader(f)
+              hdr=next(reader);print('EXPECTED_COLUMNS',len(hdr))
+              ix={k:hdr.index(k) for k in ['PROVINCIA','PA20_1','PA20_2','PA19_4','PA16_1','PA18_1','P04','P05']}
+              sizes=collections.Counter();groups=collections.defaultdict(collections.Counter);bad=collections.Counter()
+              for row in reader:
+                  sizes[len(row)]+=1
+                  if len(row)!=len(hdr):continue
+                  prov=row[ix['PROVINCIA']].strip().zfill(2)
+                  if prov not in ['09','24']:continue
+                  for k in ('PA20_1','PA20_2','PA19_4','PA16_1','PA18_1'):
+                      v=row[ix[k]].strip()
+                      if not v or v in ('NA','.','NaN'):
+                          groups[k]['missing']+=1
+                      elif re.fullmatch(r'\d{1,4}(?:\.0+)?',v):
+                          groups[k]['numeric']+=1
+                          if k=='PA20_2':bad['numeric_code_'+str(int(float(v))//1000)]+=1
+                      else:groups[k]['text']+=1
+              print('ROW_WIDTH_COUNTS',dict(sizes))
+              print('FIELD_TYPE_COUNTS',{k:dict(v) for k,v in groups.items()})
+              print('OCCUPATION_CODE_MAJOR_COUNTS',dict(bad))
+          PY
       - name: Validate documented occupation schema before fitting
         env:
           OCC: ${{ inputs.occupation_column || 'PA20_2' }}
