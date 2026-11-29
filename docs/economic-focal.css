@@ -1,0 +1,19 @@
+.economic-focal-controls{margin:12px 0;padding:14px;background:#f5f7f5;border:1px solid #bfcac5;border-radius:8px}
+.economic-focal-controls h3,.economic-focal-results h3{margin:0 0 6px;font-size:1rem}
+.focal-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end;margin-top:12px}
+.focal-fields label{display:flex;flex-direction:column;gap:4px;font-size:.83rem;font-weight:600;min-width:0}
+.focal-fields select,.focal-fields input{box-sizing:border-box;width:100%;min-width:0}
+.economic-focal-controls details{margin-top:10px}
+.economic-focal-controls summary{cursor:pointer;font-weight:600;font-size:.84rem}
+.focal-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#focal-status{margin:9px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.economic-focal-results{margin:12px 0;padding:13px 14px;border:1px solid #becac4;border-radius:8px;background:#fff}
+#focal-detail{padding:11px 12px;border-left:3px solid #07594f;background:#f0f7f3;margin:9px 0 12px;font-size:.84rem}
+#focal-detail p{margin:4px 0;line-height:1.45}
+#focal-detail small{display:block;color:#596862;line-height:1.45}
+.focal-coordinates{display:block;font-size:.73rem;color:#596862;white-space:nowrap}
+#focal-rank-rows tr[data-selected]{background:#eaf5f0}
+.economic-focal-results table{min-width:570px;font-size:.8rem}
+.economic-focal-raster{image-rendering:pixelated;image-rendering:crisp-edges}
+.economic-focal-pin span{display:grid;place-items:center;width:27px;height:27px;color:#fff;background:#502b46;border:2px solid #fff;box-shadow:0 1px 4px #0005;border-radius:50%;font:bold 12px/1 sans-serif;box-sizing:border-box}
+@media(max-width:500px){.focal-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.economic-focal-controls,.economic-focal-results{padding:10px}.focal-fields label{font-size:.77rem}}

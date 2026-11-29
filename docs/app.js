@@ -4,6 +4,7 @@ import {buildingSearch} from './building-search.js';
 import {initCampaignMap} from './campaign-map.js';
 import {initSalesMap} from './sales-map.js';
 import {initEarnings} from './earnings.js';
+import {initEconomicFocal} from './economic-focal-ui.js';
 import {showAnalysis} from './explorer-ui.js';
 import {initProvinceCampaign,initProvinceIncome,isSectorTheme} from './income-map.js';
 import {parseCoordinates, validBuilding, sameBuilding, buildingList, buildingURL, buildingFromURL} from './buildings.js';
@@ -20,7 +21,7 @@ let selection, selectionChoices, markingPoint=false, markingTheme='';
 let project=null,catalog,buildings,buildingState;
 let finance=load('finance',initialFinance),requests=load('demand',[]),userLoans=load('loans',[]);
 let territory,campaign,sectors,provinceIncome,demographics,creditMap,infrastructure,parishes,projectParish,earnings,parishIndex,pinSector,pinLookup;
-let provinceCampaign, provinceComparison;
+let provinceCampaign, provinceComparison, economicFocal;
 let features,inc={},observed=[],bank={rows:[]},polys,cantonLines,cantonCasing,selected='0901',map,labels,streets,selectedPopup,picking=false,pending=null,matches={},dest=null;
 let highlighted=null;
 const layers={},colors=['#f7e5d0','#edc197','#d99270','#ad5a62','#713452'],empty='#ece6e2';
@@ -62,10 +63,10 @@ function demandNote(){
 function observedLoans(f){return bank.rows.find(r=>normalize(r.province)===normalize(f.properties.province)&&(normalize(r.canton)===normalize(f.properties.name)||(r.canton.includes('BUCAY')&&f.properties.code==='0927')));}
 function metricValue(f){const c=f.properties.code;switch($('layer').value){case'population':return f.properties.population;case'loans':return observedLoans(f)?.operations??null;default:return hasDemand()?matches[c]??0:null;}}
 function breaks(){return $('layer').value==='population'?[0,50000,100000,200000,500000]:$('layer').value==='loans'?[1,5,25,100,500]:[0,1,5,10,25];}
-function fill(f){if($('layer').value==='overview')return '#f1e9df';if($('layer').value==='population'&&territory&&territory.level!=='canton')return '#e6cbbd';if(['ages','sectors','sector-income','income','province-campaign','site'].includes($('layer').value))return '#ede8e3';if(creditMap && $('layer').value==='credit')return creditMap.fill(f.properties.code);if(infrastructure?.supports($('layer').value))return infrastructure.fill($('layer').value,f.properties.code);const v=metricValue(f);if(v==null)return empty;const ix=breaks().filter(x=>v>=x).length-1;return colors[Math.max(0,ix)];}
+function fill(f){if($('layer').value==='overview')return '#f1e9df';if($('layer').value==='population'&&territory&&territory.level!=='canton')return '#e6cbbd';if(['ages','sectors','sector-income','income','province-campaign','site','focal-income'].includes($('layer').value))return '#ede8e3';if(creditMap && $('layer').value==='credit')return creditMap.fill(f.properties.code);if(infrastructure?.supports($('layer').value))return infrastructure.fill($('layer').value,f.properties.code);const v=metricValue(f);if(v==null)return empty;const ix=breaks().filter(x=>v>=x).length-1;return colors[Math.max(0,ix)];}
 function style(f){
  const theme=$('layer').value;
- const neutral=['overview','ages','sectors','sector-income','income','province-campaign','site'].includes(theme);
+ const neutral=['overview','ages','sectors','sector-income','income','province-campaign','site','focal-income'].includes(theme);
  const alpha=neutral?.025:['access','suitability'].includes(theme)?.24:.62;
  return {stroke:false,fillColor:fill(f),fillOpacity:withinProvince(f)?alpha:Math.min(alpha,.12)};
 }
@@ -115,7 +116,10 @@ function colorize(){if(markingPoint && markingTheme!==$('layer').value)setMarkin
  earnings?.refresh();creditMap?.refresh();demographics?.refresh();sectors?.refresh();
  provinceIncome?.refresh(provinceView,$('province').value);
  provinceCampaign?.refresh(theme==='province-campaign',$('province').value,provinceComparison);
- if(infrastructure){infrastructure.refresh();if(infrastructure.legend(theme))return;}
+ infrastructure?.refresh();
+ economicFocal?.refresh(theme==='focal-income');
+ if(theme==='focal-income'&&economicFocal)return;
+ if(infrastructure?.legend(theme))return;
  const level=territory?.level||'canton';
  if(theme==='overview'||(theme==='population'&&level!=='canton')){
    if(level==='sector' && territory?.current?.level==='sector' && sectors){sectors.legend();return;}
@@ -245,6 +249,7 @@ function mapInit(){
    const ll=map.wrapLatLng(e.latlng),point={lat:ll.lat,lon:ll.lng};
    if(markingPoint || $('layer').value==='site'){placeStudyPin(point,!markingPoint);return;}
    map.closePopup();
+   if($('layer').value==='focal-income'&&economicFocal?.inspect(point.lat,point.lon))return;
    if(territory)territory.atPoint(territory.level,point,locate(point.lat,point.lon),false);
    else {
      const f=featureAt(features,point.lat,point.lon);
@@ -672,6 +677,9 @@ async function main(){
  }
  if(creditTools)creditMap=creditTools.initCreditMap({map,features,parishes,parishCatalog,bankRow:observedLoans,state:()=>({theme:$('layer').value,province:$('province').value,project,projectCanton:dest?.code,down:finance.down}),redraw:colorize,fitRegion,selectCanton:setSelection,download});
  if(!creditMap)$('layer').querySelector('[value="credit"]').disabled=true;
+ if(sectorIndex&&parishCatalog)economicFocal=initEconomicFocal({map,features,parishes:parishCatalog.features,index:sectorIndex,download,shareQuery:url=>shareMapLink(url,'Compartir análisis focal','El enlace conserva ámbito, ingreso, radio y filtros.')});
+ allThemes.querySelector('[value="focal-income"]').disabled=!economicFocal;
+ $('focal-open-campaign').disabled=!economicFocal;
  const initialTheme=new URL(location.href).searchParams.get('capa');
  const linkedTheme=[...allThemes.options].find(option=>option.value===initialTheme);
  if(linkedTheme&&!linkedTheme.disabled)allThemes.value=initialTheme;
@@ -761,7 +769,7 @@ async function main(){
    territory.browse(kind);fitRegion();render();
  };
  $('canton').onchange=e=>territory.chooseCanton(e.target.value);
- $('all-map').onclick=()=>territory.reset(true);$('focus-project').onclick=projectFocus;$('p-link').onclick=projectFocus;
+ $('all-map').onclick=()=>allThemes.value==='focal-income'&&economicFocal?economicFocal.fitScope():territory.reset(true);$('focus-project').onclick=projectFocus;$('p-link').onclick=projectFocus;
  $('rows').onclick=e=>{const b=e.target.closest('button[data-code]');if(b){territory.open('canton',b.dataset.code);$('explorar').scrollIntoView({block:'start'});}};
  $('search').oninput=table;$('sort').onchange=table;$('edit').onclick=()=>settings();$('close').onclick=close;$('cancel-pick').onclick=cancelPick;$('finance-open').onclick=scenario;$('import-open').onclick=$('campaign-import').onclick=()=>imports();$('csv-out').onclick=exportData;
  const cantonLink=new URL(location.href).searchParams.get('canton');
