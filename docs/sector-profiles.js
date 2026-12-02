@@ -71,7 +71,9 @@ export function initSectorProfiles({map, index, parishCatalog, cantons, state, f
   const casing={...outline,color:'#ffffff'};
   const sectorInk={color:'#075862',weight:2.8,opacity:1};
   const neighbors=L.layerGroup(), shapeBounds=new WeakMap();
+  const neighborCanvas=L.canvas({pane:'neighbor-sectors',padding:.15});
   const neighborToggle=$('sector-neighbors');
+  neighborToggle.checked=true;
   function selectionCode(theme) {
     const area=state().area;
     if(area?.level==='sector')return area.code;
@@ -95,7 +97,7 @@ export function initSectorProfiles({map, index, parishCatalog, cantons, state, f
     neighborState='';
     if (!showNearby) {neighbors.remove();return;}
     neighbors.addTo(map);
-    if (zoom<13) {neighborState='zoom';legend();return;}
+    if (zoom<(income?13:11)) {neighborState='zoom';legend();return;}
     const visible=zones.filter(z=>{
       const [,s,w,n,e]=index.zones[z];
       // The full zone is already drawn when browsing or comparing income.
@@ -103,7 +105,9 @@ export function initSectorProfiles({map, index, parishCatalog, cantons, state, f
       return !drawnByOverlay && (!province || provinces[z.slice(0,2)]===province) && bounds.intersects([[s,w],[n,e]]);
     });
     async function draw() {
-      const batches=await Promise.all(visible.map(async z=>[z,(await getBlock(z))[z]]));
+      const settled=await Promise.allSettled(visible.map(async z=>[z,(await getBlock(z))[z]]));
+      const batches=settled.filter(result=>result.status==='fulfilled'&&Array.isArray(result.value[1])).map(result=>result.value);
+      if(visible.length&&!batches.length)throw new Error('No sector boundaries loaded');
       if(version!==neighborRevision)return;
       const polygons=[];
       const byColor=new Map();
@@ -118,7 +122,8 @@ export function initSectorProfiles({map, index, parishCatalog, cantons, state, f
           if(!byColor.has(color)) byColor.set(color,[]);
           byColor.get(color).push(...rings);
         }
-        if(polygons.length>(income?900:420)){neighborState='zoom';legend();return;}
+        // Keep reference boundaries visible even in dense urban viewports.
+        if(income&&polygons.length>900){neighborState='zoom';legend();return;}
       }
       if(income) {
         for(const [color,rings] of byColor) {
@@ -126,7 +131,7 @@ export function initSectorProfiles({map, index, parishCatalog, cantons, state, f
         }
       } else if(polygons.length) {
         const rings=polygons.flat();
-        L.polygon(rings,{...outline,pane:'neighbor-sectors',color:'#63717a',weight:1.5,dashArray:'5 4',lineCap:'butt'}).addTo(neighbors);
+        L.polygon(rings,{...outline,pane:'neighbor-sectors',renderer:neighborCanvas,color:'#344e59',weight:zoom<13?1:1.7,opacity:.92,lineCap:'round'}).addTo(neighbors);
       }
       neighborState=polygons.length?'visible':'';legend();
     }
@@ -256,7 +261,7 @@ export function initSectorProfiles({map, index, parishCatalog, cantons, state, f
   }
   function legend() {
     const {theme,area}=state(), code=selectionCode(theme);
-    const overview=['overview','population'].includes(theme) && area?.level==='sector';
+    const overview=['overview','population'].includes(theme) && $('geo-level').value==='sector';
     if(!isSectorTheme(theme) && !overview)return;
     const showZone=incomeTheme() || !!visibleZone;
     const hasProfile=selectedRow && currentZone+selectedRow[0]===code;
