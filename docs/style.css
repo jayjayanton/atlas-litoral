@@ -113,7 +113,7 @@ dialog{color:var(--ink);width:min(560px,calc(100% - 24px));max-height:90dvh;bord
 .sw.selected-sector-key,.sw.zone-sectors-key,.sw.neighbor-sectors-key{width:22px;height:0;border:0;border-radius:0}
 .sw.selected-sector-key{border-top:5px solid #681d46}
 .sw.zone-sectors-key{border-top:3px solid #075862}
-.sw.neighbor-sectors-key{border-top:1.5px dashed #63717a}
+.sw.neighbor-sectors-key{border-top:2px solid #344e59}
 
 .sector-place-label{max-width:190px;white-space:normal;line-height:1.2;text-align:center;color:#174a70;font-weight:700;pointer-events:none}
 @media(max-width:760px){
