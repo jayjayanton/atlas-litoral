@@ -2,7 +2,7 @@
 
 [Abrir el planificador de campañas](https://jayjayanton.github.io/atlas-litoral/#campana) · [Explorar el mapa](https://jayjayanton.github.io/atlas-litoral/#explorar) · [Consultar la aptitud de un punto](https://jayjayanton.github.io/atlas-litoral/#aptitud)
 
-Atlas Litoral ayuda a decidir dónde probar una campaña inmobiliaria en Guayas y Santa Elena. Compara los sectores censales alrededor de un proyecto, identifica los primeros que conviene estudiar y permite contrastar el costo observado por consulta calificada o visita agendada. Los mapas de territorio, financiamiento y servicios aportan contexto a esa decisión.
+Atlas Litoral ayuda a decidir dónde probar una campaña inmobiliaria en Guayas y Santa Elena. Compara los sectores censales de una provincia o los que rodean un proyecto, identifica los primeros que conviene estudiar y permite contrastar el costo observado por consulta calificada o visita agendada. Los mapas de territorio, financiamiento y servicios aportan contexto a esa decisión.
 
 ## Explorar y compartir territorios
 
@@ -30,7 +30,15 @@ La tabla y el mapa regional se cargan al abrir **Comparar la malla regional**. D
 
 ## Planificar una campaña por territorio
 
-Abre el [planificador de campañas](https://jayjayanton.github.io/atlas-litoral/#campana) y elige **Servicios**, **Ingresos** o **Ambos**. El punto inicial es el acceso aproximado de VELIN Tower. En **Proyecto, radio y sectores** puedes cambiar el punto de referencia, el radio y la cantidad de sectores (de uno a diez).
+### Provincia completa
+
+Elige Guayas o Santa Elena y marca qué servicios importan para la campaña. El planificador compara todos los sectores con puntaje en esa provincia y muestra los diez con mayor aptitud. Puedes cambiar los pesos para ver cómo cambia la lista. Si varios sectores empatan en el décimo puesto, se usa el código INEC para desempatar. [Abrir la selección provincial](https://jayjayanton.github.io/atlas-litoral/#campana-provincia)
+
+Activa **Elegir finalistas por ingresos o población** para ordenar solo esos diez. Por ejemplo, elige **3** y un ingreso mensual mínimo de **2.000 USD**. Obtendrás los tres sectores con más hogares estimados en ese nivel o por encima. **Total de residentes** usa el conteo del Censo 2022. El mapa distingue los finalistas y el CSV conserva ambos puestos.
+
+### Cerca de un proyecto
+
+Abre el [planificador de campañas](https://jayjayanton.github.io/atlas-litoral/#campana), elige **Cerca de un proyecto** y selecciona **Servicios**, **Ingresos** o **Ambos**. El punto inicial es el acceso aproximado de VELIN Tower. En **Proyecto, radio y sectores** puedes cambiar el punto de referencia, el radio y la cantidad de sectores (de uno a diez).
 
 | Objetivo | Cómo se eligen los sectores |
 | --- | --- |

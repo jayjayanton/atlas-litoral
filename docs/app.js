@@ -2,6 +2,7 @@ import {initBasemap, osmCredit} from './basemaps.js';
 import {initProjectSelection} from './project-selection.js';
 import {buildingSearch} from './building-search.js';
 import {initCampaignMap} from './campaign-map.js';
+import {initProvinceCampaignMap} from './province-campaign-output.js';
 import {initSalesMap} from './sales-map.js';
 import {initEarnings} from './earnings.js';
 import {initEconomicFocal} from './economic-focal-ui.js';
@@ -654,6 +655,7 @@ async function main(){
      if($('province').value){$('province').value='';$('province').onchange();}
      $('search').value='';$('sort').value='match';table();showAnalysis('comparar',true);
    },
+   updateProvinceMap:initProvinceCampaignMap({cantons:features,readZone:sectors?.readZone}),
    updatePlanMap:initCampaignMap({cantons:features,context,streets:streetGeo,readZone:sectors?.readZone}),
    selectBuilding:id=>{const b=selectionChoices.find(item=>item.id===id);if(b)activateBuilding(b);},
    pickOnMap:()=>{

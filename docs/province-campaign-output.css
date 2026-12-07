@@ -1,0 +1,25 @@
+#province-campaign-map-canvas {
+  isolation:isolate;
+  width:100%;
+  height:clamp(300px, 45vh, 440px);
+  background:#e1ebe9;
+  font:inherit;
+}
+#province-campaign-map-note { padding:0 .85rem .55rem; }
+.province-campaign-pin {
+  display:grid;
+  place-items:center;
+  border:2px solid #334e69;
+  border-radius:5px;
+  background:#fff;
+  color:#253f59;
+  font:700 .82rem/1 "DM Sans", sans-serif;
+  box-shadow:0 1px 3px #26454457;
+}
+.province-campaign-pin.province-final {
+  border-color:#fff;
+  border-radius:50%;
+  background:#006b5b;
+  color:#fff;
+  box-shadow:0 0 0 1px #005347;
+}

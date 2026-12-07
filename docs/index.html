@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#081f2b"><meta name="description" content="Compara sectores censales cerca de tu proyecto en Guayas y Santa Elena y elige dónde probar una campaña inmobiliaria."><title>Atlas Litoral · Inteligencia territorial para tu próxima campaña</title><link rel="stylesheet" href="./vendor/leaflet.css"><link rel="stylesheet" href="./style.css?v=058f940e5621"><link rel="stylesheet" href="./project-selection.css?v=6c0bf7c925a7"><script defer src="./vendor/leaflet.js"></script><style>.map-canvas{position:relative}#map-preview[hidden]{display:none}#map-preview{position:absolute;inset:0;z-index:495;display:grid;place-items:center;overflow:hidden;background:#e2ebe5;pointer-events:none}
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#081f2b"><meta name="description" content="Encuentra los sectores con mayor aptitud en Guayas o Santa Elena y compara cuántos hogares alcanzan el ingreso que buscas para tu campaña inmobiliaria."><title>Atlas Litoral · Inteligencia territorial para tu próxima campaña</title><link rel="stylesheet" href="./vendor/leaflet.css"><link rel="stylesheet" href="./style.css?v=1019df365223"><link rel="stylesheet" href="./project-selection.css?v=6c0bf7c925a7"><script defer src="./vendor/leaflet.js"></script><style>.map-canvas{position:relative}#map-preview[hidden]{display:none}#map-preview{position:absolute;inset:0;z-index:495;display:grid;place-items:center;overflow:hidden;background:#e2ebe5;pointer-events:none}
 #map-preview img{width:100%;height:100%;min-height:0;object-fit:contain}
 #map-preview span{position:absolute;bottom:10px;left:10px;padding:4px 8px;border-radius:4px;background:#fffffff0;color:#24484d;font-size:12px}
-</style><link rel="stylesheet" href="./campaign-parish-income.css?v=0c70c75d23c4"><script type="importmap">{"imports":{"./access-model.js":"./access-model.js?v=0d26bf0d093c","./app.js":"./app.js?v=f968b2e07312","./economic-focal-ui.js":"./economic-focal-ui.js?v=1","./economic-focal-model.js":"./economic-focal-model.js?v=1","./basemaps.js":"./basemaps.js?v=f6730e4de25a","./building-search.js":"./building-search.js?v=f7c5400bb174","./buildings.js":"./buildings.js?v=dfbbae50db0a","./campaign-map.js":"./campaign-map.js?v=736c7fe3164c","./campaign-model.js":"./campaign-model.js?v=42b5ecf7a687","./campaign-outcomes.js":"./campaign-outcomes.js?v=4f8df545dcd8","./campaign-parish-income.js":"./campaign-parish-income.js?v=93319f466e9b","./professional-income-model.js":"./professional-income-model.js?v=1","./school-finance-ui.js":"./school-finance-ui.js?v=62bfd4fe","./buyer-school-model.js":"./buyer-school-model.js?v=8f905e4b","./school-targeting.js":"./school-targeting.js?v=492021b8","./mortgage-scenario.js":"./mortgage-scenario.js?v=d23ba414","./campaign-provinces.js":"./campaign-provinces.js?v=e69b88cf5357","./campaign.js":"./campaign.js?v=bcf7f4bb058a","./compressed-json.js":"./compressed-json.js?v=ebc8b9c2a627","./credit-map.js":"./credit-map.js?v=4b80fa04531c","./credit-model.js":"./credit-model.js?v=3eea3e7c20eb","./demographics.js":"./demographics.js?v=db0765052a83","./earnings.js":"./earnings.js?v=36c0e0d2552c","./explorer-ui.js":"./explorer-ui.js?v=02d986157c4c","./income-map.js":"./income-map.js?v=0490e5d9e0ba","./income-range.js":"./income-range.js?v=48c49cd461e4","./infrastructure.js":"./infrastructure.js?v=71d1424581db","./model.js":"./model.js?v=56b3640001bc","./subdivision-income.js":"./subdivision-income.js?v=adf40553c201","./subdivision-suitability.js":"./subdivision-suitability.js?v=751bb1aafd62","./professional-pilot.js":"./professional-pilot.js?v=ad25c1e8b82b","./parish-income.js":"./parish-income.js?v=59a13e8041da","./parish-suitability.js":"./parish-suitability.js?v=ed9cd4d4d43f","./parishes.js":"./parishes.js?v=df1da6bff5cf","./project-selection.js":"./project-selection.js?v=90ad7e692fc4","./sales-import.js":"./sales-import.js?v=4f83d0e0a812","./sales-map.js":"./sales-map.js?v=8fb904db0d82","./sales-references.js":"./sales-references.js?v=9c67a2e6ee8c","./school-fees.js":"./school-fees.js?v=badcbca5b104","./score-surface.js":"./score-surface.js?v=b9ce45494c9b","./sector-profiles.js":"./sector-profiles.js?v=8a1f656e3089","./site-view.js":"./site-view.js?v=aaceb0290858","./suitability-model.js":"./suitability-model.js?v=cdcaacce00b0","./suitability.js":"./suitability.js?v=b708c8c5b6ba","./territory.js":"./territory.js?v=5b2f207ec39f"}}</script><link rel="stylesheet" href="./economic-focal.css?v=1"><link rel="stylesheet" href="./premium.css?v=15c7c646742b"><link rel="icon" type="image/svg+xml" href="./assets/atlas-mark.svg"></head>
+</style><link rel="stylesheet" href="./province-campaign.css?v=604307803d0b"><link rel="stylesheet" href="./campaign-parish-income.css?v=0c70c75d23c4"><script type="importmap">{"imports":{"./access-model.js":"./access-model.js?v=0d26bf0d093c","./app.js":"./app.js?v=6ff2e0c216fd","./economic-focal-ui.js":"./economic-focal-ui.js?v=1","./economic-focal-model.js":"./economic-focal-model.js?v=1","./basemaps.js":"./basemaps.js?v=f6730e4de25a","./building-search.js":"./building-search.js?v=f7c5400bb174","./buildings.js":"./buildings.js?v=dfbbae50db0a","./campaign-map.js":"./campaign-map.js?v=736c7fe3164c","./campaign-model.js":"./campaign-model.js?v=42b5ecf7a687","./campaign-outcomes.js":"./campaign-outcomes.js?v=4f8df545dcd8","./campaign-parish-income.js":"./campaign-parish-income.js?v=93319f466e9b","./professional-income-model.js":"./professional-income-model.js?v=1","./school-finance-ui.js":"./school-finance-ui.js?v=62bfd4fe","./buyer-school-model.js":"./buyer-school-model.js?v=8f905e4b","./school-targeting.js":"./school-targeting.js?v=492021b8","./mortgage-scenario.js":"./mortgage-scenario.js?v=d23ba414","./campaign-provinces.js":"./campaign-provinces.js?v=e69b88cf5357","./campaign.js":"./campaign.js?v=4b6a11eed9dc","./compressed-json.js":"./compressed-json.js?v=ebc8b9c2a627","./credit-map.js":"./credit-map.js?v=4b80fa04531c","./credit-model.js":"./credit-model.js?v=3eea3e7c20eb","./demographics.js":"./demographics.js?v=db0765052a83","./earnings.js":"./earnings.js?v=36c0e0d2552c","./explorer-ui.js":"./explorer-ui.js?v=02d986157c4c","./income-map.js":"./income-map.js?v=0490e5d9e0ba","./income-range.js":"./income-range.js?v=48c49cd461e4","./infrastructure.js":"./infrastructure.js?v=71d1424581db","./model.js":"./model.js?v=56b3640001bc","./subdivision-income.js":"./subdivision-income.js?v=adf40553c201","./subdivision-suitability.js":"./subdivision-suitability.js?v=751bb1aafd62","./professional-pilot.js":"./professional-pilot.js?v=ad25c1e8b82b","./parish-income.js":"./parish-income.js?v=59a13e8041da","./parish-suitability.js":"./parish-suitability.js?v=ed9cd4d4d43f","./parishes.js":"./parishes.js?v=df1da6bff5cf","./project-selection.js":"./project-selection.js?v=90ad7e692fc4","./sales-import.js":"./sales-import.js?v=4f83d0e0a812","./sales-map.js":"./sales-map.js?v=8fb904db0d82","./sales-references.js":"./sales-references.js?v=9c67a2e6ee8c","./school-fees.js":"./school-fees.js?v=badcbca5b104","./score-surface.js":"./score-surface.js?v=b9ce45494c9b","./sector-profiles.js":"./sector-profiles.js?v=8a1f656e3089","./site-view.js":"./site-view.js?v=aaceb0290858","./suitability-model.js":"./suitability-model.js?v=cdcaacce00b0","./suitability.js":"./suitability.js?v=b708c8c5b6ba","./territory.js":"./territory.js?v=5b2f207ec39f","./province-campaign-output.js":"./province-campaign-output.js?v=fa7e4fc684ca","./province-campaign.js":"./province-campaign.js?v=0025e6f2264e","./province-shortlist.js":"./province-shortlist.js?v=25154c5b5ed6"}}</script><link rel="stylesheet" href="./economic-focal.css?v=1"><link rel="stylesheet" href="./premium.css?v=15c7c646742b"><link rel="icon" type="image/svg+xml" href="./assets/atlas-mark.svg"><link rel="stylesheet" href="./province-campaign-output.css?v=51f2986ad068"></head>
 <body>
 <header class="mast">
   <div class="mast-in">
@@ -18,7 +18,7 @@
     <div class="litoral-hero-copy">
       <p class="litoral-eyebrow">INTELIGENCIA TERRITORIAL · ECUADOR</p>
       <h1 id="page-title">¿Dónde pautar tu<br>próxima <span>campaña?</span></h1>
-      <p class="litoral-lead">Elige hasta diez sectores para probar tu campaña inmobiliaria en Guayas y Santa Elena. Ordénalos por acceso a servicios, por ingreso estimado del hogar o por ambos criterios.</p>
+      <p class="litoral-lead">Elige hasta diez sectores para tu campaña inmobiliaria en Guayas o Santa Elena. Compara una provincia completa o los alrededores de un proyecto según sus servicios y los ingresos estimados de los hogares.</p>
       <div class="litoral-hero-actions"><a class="button primary" href="#campana">Elegir sectores de campaña</a><a class="button litoral-ghost" href="#explorar">Explorar el mapa</a></div>
       <div class="litoral-hero-footnote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.4c0 4.2 3 7.2 7.5 9.6 4.5-2.4 7.5-5.4 7.5-9.6V6Z"/><path d="m8 12 2.6 2.6L16 9"/></svg><span>Fuentes visibles. Supuestos que puedes revisar.</span></div>
     </div>
@@ -45,7 +45,7 @@
 <section class="litoral-platform" id="plataforma" aria-labelledby="litoral-platform-title">
   <div class="litoral-platform-heading"><div><p class="litoral-eyebrow">UNA PERSPECTIVA MÁS COMPLETA</p><h2 id="litoral-platform-title">Antes de invertir,<br>entiende el entorno.</h2></div><p>La ubicación es el punto de partida. Atlas Litoral reúne las preguntas que importan para convertir información territorial en una prueba de campaña que puedas medir.</p></div>
   <div class="litoral-workflow">
-    <article><div class="litoral-feature-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25 13c0 7-9 15-9 15S7 20 7 13a9 9 0 1 1 18 0Z"/><circle cx="16" cy="13" r="3"/></svg></div><h3>Ubica tu proyecto.</h3><p>Elige un proyecto guardado o marca un punto. Sitúalo en su cantón, parroquia y sector censal.</p><a href="#explorar">Elegir una ubicación</a></article>
+    <article><div class="litoral-feature-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25 13c0 7-9 15-9 15S7 20 7 13a9 9 0 1 1 18 0Z"/><circle cx="16" cy="13" r="3"/></svg></div><h3>Elige dónde buscar.</h3><p>Compara toda una provincia para encontrar los sectores con mejor acceso a los servicios que te interesan.</p><a href="#campana-provincia">Comparar una provincia</a></article>
     <article><div class="litoral-feature-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 25h22M8 20v-6M16 20V7M24 20v-9"/><circle cx="8" cy="10" r="1"/><circle cx="24" cy="7" r="1"/></svg></div><h3>Compara lo que importa.</h3><p>Explora edades, ingresos estimados, accesibilidad y escenarios financieros con supuestos explícitos.</p><a href="#herramientas">Explorar los análisis</a></article>
     <article><div class="litoral-feature-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="7" y="5" width="18" height="23" rx="3"/><path d="M12 3h8v5h-8M12 15h8M12 20h5"/></svg></div><h3>Diseña una prueba.</h3><p>Prioriza sectores, exporta tu plan y registra consultas y resultados para aprender de cada campaña.</p><a href="#campana">Preparar la campaña</a></article>
   </div>
@@ -173,7 +173,64 @@
 </aside></section>
 <section id="campana" class="campaign-workspace panel age-panel credit-panel" aria-labelledby="campaign-heading">
 <div class="sectionbar"><h2 id="campaign-heading" tabindex="-1">Plan de campaña</h2></div>
-<div class="campaign-layout"><div class="campaign-settings" id="campaign-settings-panel">
+<fieldset class="campaign-scope" id="campana-provincia">
+<legend>Área de búsqueda</legend>
+<div class="campaign-objectives">
+<label><input type="radio" id="campaign-scope-near" name="campaign-scope" value="near" aria-controls="campaign-local" checked><span>Cerca de un proyecto</span></label>
+<label><input type="radio" id="campaign-scope-province" name="campaign-scope" value="province" aria-controls="province-campaign"><span>Provincia completa</span></label>
+</div></fieldset>
+<section id="province-campaign" aria-labelledby="province-campaign-title" hidden>
+  <div class="province-campaign-layout">
+    <div class="province-campaign-settings">
+      <h3 id="province-campaign-title">1. Elige la provincia y los servicios</h3>
+      <label>Provincia
+        <select id="province-campaign-province"><option value="09">Guayas</option><option value="24">Santa Elena</option></select>
+      </label>
+      <div id="province-campaign-score-slot"></div>
+      <p class="mini">El puntaje mide el acceso a los servicios elegidos. Los diez sectores con mayor puntaje pasan al siguiente paso.</p>
+    </div>
+    <div class="province-campaign-report">
+      <h3 id="province-campaign-top-heading">Los 10 sectores con mayor aptitud</h3>
+      <p id="province-campaign-status" class="mini" role="status"></p>
+      <button type="button" class="linkbutton" id="province-campaign-retry" hidden>Reintentar la carga</button>
+      <div id="province-campaign-results" hidden>
+        <ol class="province-campaign-list" id="province-campaign-top-list" aria-labelledby="province-campaign-top-heading"></ol>
+        <button type="button" class="linkbutton" id="province-campaign-show-all" aria-expanded="false" aria-controls="province-campaign-top-list" hidden></button>
+        <section class="province-campaign-refinement" aria-labelledby="province-campaign-refine-heading">
+          <h3 id="province-campaign-refine-heading">2. Afina la selección por público</h3>
+          <label class="province-refine-toggle"><input type="checkbox" id="province-campaign-refine" aria-controls="province-campaign-refine-settings"> Elegir finalistas por ingresos o población</label>
+          <div id="province-campaign-refine-settings" hidden>
+            <div class="province-audience-controls">
+              <label>Ordenar este grupo por
+                <select id="province-campaign-metric"><option value="households">Hogares con un ingreso mínimo</option><option value="residents">Total de residentes</option></select>
+              </label>
+              <label>Elegir los primeros
+                <select id="province-campaign-count"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>
+              </label>
+              <label id="province-campaign-threshold-field">Ingreso mensual mínimo del hogar (USD)
+                <input id="province-campaign-threshold" type="number" inputmode="numeric" min="0" max="100000" step="100" value="2000" required aria-describedby="province-campaign-income-help province-campaign-final-status">
+              </label>
+            </div>
+            <p class="mini" id="province-campaign-income-help">Se estiman los hogares con ingresos iguales o superiores al mínimo, en pasos de 100 USD. La estimación usa hogares del Censo 2022 e ingresos provinciales de la ENIGHUR 2024–25.</p>
+            <h4 id="province-campaign-final-heading">Selección final</h4>
+            <p id="province-campaign-final-status" class="mini" role="status"></p>
+            <button type="button" class="linkbutton" id="province-campaign-income-retry" hidden>Reintentar la carga de ingresos</button>
+            <ol class="province-campaign-list" id="province-campaign-final-list" aria-labelledby="province-campaign-final-heading"></ol>
+          </div>
+        </section>
+        <button type="button" class="button subtle" id="province-campaign-export" disabled>Descargar comparación CSV</button>
+        <details class="campaign-map-panel" id="province-campaign-map-panel"><summary>Ver sectores en el mapa</summary>
+          <div id="province-campaign-map-canvas" role="region" aria-label="Mapa de sectores de la selección provincial"></div>
+          <p id="province-campaign-map-note" class="mini" role="status"></p>
+        </details>
+        <details class="province-campaign-method"><summary>Cómo se ordenan los sectores</summary>
+          <p>La aptitud usa la celda de la malla de 500 m más cercana al punto interior del sector, hasta 850 m. En caso de empate se usa el código INEC en orden ascendente. La subselección conserva los sectores del primer paso y los ordena por número de hogares estimados o de residentes censados.</p>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="campaign-layout" id="campaign-local"><div class="campaign-settings" id="campaign-settings-panel">
 <form id="campaign-params">
 <div id="campaign-near">
 <fieldset id="campaign-rank" tabindex="-1" aria-describedby="campaign-rank-note">
@@ -587,4 +644,4 @@
 <section class="sources" id="datos"><details><summary>Fuentes, cobertura y metodología</summary><div id="source-items"></div></details></section>
 <footer class="footer"><div><a class="litoral-footer-brand" href="./">Atlas Litoral</a><p>Una mejor perspectiva del territorio.</p></div><nav aria-label="Enlaces del pie de página"><a href="#explorar">Explorar mapa</a><a href="#campana">Plan de campaña</a><a href="#datos">Fuentes y metodología</a></nav><span>Guayas y Santa Elena<br>Ecuador</span></footer></div></main>
 <dialog id="modal"><div class="dialog-head"><h2 id="modal-title"></h2><button id="close" class="close" aria-label="Cerrar">×</button></div><div id="modal-body"></div></dialog><div id="toast" role="status"></div>
-<script src="./app.js?v=f968b2e07312" type="module" onerror="document.getElementById('map-load-notice').hidden=false;document.getElementById('map-load-message').textContent='No se pudo abrir el mapa interactivo. Se muestra la vista regional.'"></script><script defer src="./presentation.js?v=20261202"></script></body></html>
+<script src="./app.js?v=6ff2e0c216fd" type="module" onerror="document.getElementById('map-load-notice').hidden=false;document.getElementById('map-load-message').textContent='No se pudo abrir el mapa interactivo. Se muestra la vista regional.'"></script><script defer src="./presentation.js?v=20261202"></script></body></html>

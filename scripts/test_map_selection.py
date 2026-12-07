@@ -341,6 +341,116 @@ def check_marketing_sectors(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
+def check_province_shortlist(page, base):
+    page.goto(base + "#campana-provincia", wait_until="domcontentloaded")
+    province_scope = page.locator("#campaign-scope-province")
+    near_scope = page.locator("#campaign-scope-near")
+    expect(province_scope).to_be_checked(timeout=30000)
+    province = page.locator("#province-campaign-province")
+    preset = page.locator("#campaign-suit-preset")
+    top = page.locator("#province-campaign-top-list li[data-code]")
+    finalists = page.locator("#province-campaign-final-list li[data-code]")
+    threshold = page.locator("#province-campaign-threshold")
+    metric = page.locator("#province-campaign-metric")
+    limit = page.locator("#province-campaign-count")
+
+    def codes(rows):
+        return rows.evaluate_all("items => items.map(item => item.dataset.code)")
+
+    def set_floor(value):
+        threshold.fill(str(value))
+        threshold.press("Tab")
+
+    expect(page.locator("#campaign-radius")).to_be_hidden()
+    project = page.locator("#building-select")
+    project.select_option("velin-tower")
+    page.locator("#selection-clear").click()
+    expect(page.locator("#selected-projects li")).to_have_count(0)
+    expect(province_scope).to_be_checked()
+    expect(preset).to_be_enabled(timeout=30000)
+    preset.select_option("onlySchool")
+    expect(top.first).to_have_attribute("data-code", "090150184002", timeout=30000)
+    school_codes = codes(top)
+    assert len(school_codes) == 10
+    preset.select_option("onlyHospital")
+    expect(top.first).to_have_attribute("data-code", "090150269003")
+    assert set(codes(top)).isdisjoint(school_codes)
+
+    province.select_option("24")
+    preset.select_option("balanced")
+    expect(top.first).to_have_attribute("data-code", "240250001009", timeout=30000)
+    frozen = codes(top)
+    assert len(set(frozen)) == 10 and all(code.startswith("24") for code in frozen)
+    refine = page.locator("#province-campaign-refine")
+    expect(refine).not_to_be_checked()
+    refine.check()
+    expect(limit).to_have_value("3")
+    # Computed from published census counts weighted by the provincial survey's age-group
+    # distributions. Comparing these two floors exercises a complete change in the finalists.
+    set_floor(500)
+    expect(finalists.first).to_have_attribute("data-code", "240352005010")
+    assert codes(finalists) == ["240352005010", "240352005008", "240352005007"]
+    set_floor(2000)
+    expect(finalists.first).to_have_attribute("data-code", "240250001007")
+    expected = ["240250001007", "240250011001", "240250001009"]
+    assert codes(top) == frozen and codes(finalists) == expected
+    ranks = finalists.evaluate_all("items => items.map(item => Number(item.dataset.suitabilityRank))")
+    assert ranks == [7, 2, 1]
+
+    open_disclosure(page, "#province-campaign-map-panel")
+    polygons = page.locator("#province-campaign-map-canvas .province-campaign-shape")
+    expect(polygons).to_have_count(10, timeout=30000)
+    assert set(codes(polygons)) == set(frozen)
+    selected_shapes = page.locator("#province-campaign-map-canvas .province-campaign-shape.province-final")
+    expect(selected_shapes).to_have_count(3)
+    assert set(codes(selected_shapes)) == set(expected)
+    with page.expect_download() as downloaded:
+        page.locator("#province-campaign-export").click()
+    with downloaded.value.path().open(encoding="utf-8-sig", newline="") as handle:
+        records = list(csv.DictReader(handle))
+    assert [row["codigo_sector"] for row in records] == frozen
+    selected = sorted((row for row in records if row["seleccionado"] == "Sí"),
+                      key=lambda row: int(row["puesto_publico"]))
+    assert [row["codigo_sector"] for row in selected] == expected
+    assert [round(float(row["hogares_estimados_sobre_umbral"]), 2) for row in selected] == [4.22, 3.94, 3.49]
+    assert all(float(row["ingreso_mensual_minimo_usd"]) == 2000 for row in records)
+
+    set_floor(100000)
+    expect(finalists).to_have_count(0)
+    expect(selected_shapes).to_have_count(0)
+    assert codes(top) == frozen
+    metric.select_option("residents")
+    limit.select_option("5")
+    expect(finalists).to_have_count(5)
+    assert codes(finalists) == ["240352005010", "240352005008", "240352005007", "240250001007", "240250011001"]
+    refine.uncheck()
+    expect(selected_shapes).to_have_count(0)
+    assert codes(top) == frozen
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+    # An invalid nearby radius must never prevent a province scan, or be overwritten by one.
+    near_scope.check()
+    open_disclosure(page, "#campaign-location-fields")
+    radius = page.locator("#campaign-radius")
+    radius.fill("0")
+    radius.press("Tab")
+    province_scope.check()
+    expect(top).to_have_count(10)
+    assert codes(top) == frozen
+    near_scope.check()
+    expect(radius).to_have_value("0")
+    expect(page.locator("#campaign-results")).to_be_hidden()
+    radius.fill("10")
+    radius.press("Tab")
+    province_scope.check()
+    project.select_option("velin-tower")
+    expect(province_scope).to_be_checked()
+    page.locator("#plan-selected-project").click()
+    expect(near_scope).to_be_checked()
+    expect(page.locator("#campaign-result-title")).to_contain_text("VELIN")
+    expect(page.locator("#campaign-export")).to_be_enabled()
+
+
 def check_marketing_subdivisions(page, base):
     page.goto(base + "?comparar=aptitud&division=census#ingresos-parroquiales", wait_until="domcontentloaded")
     method = page.locator("#parish-query-mode")
@@ -908,6 +1018,7 @@ def run(url, executable):
             page.context.close()
             page = open_atlas([], width, touch, fragment="")
             check_marketing_sectors(page)
+            check_province_shortlist(page, base)
             assert not errors, errors
             page.context.close()
             page = open_atlas([], width, touch)

@@ -1,4 +1,5 @@
 import {showAnalysis} from './explorer-ui.js';
+import {initProvinceCampaign} from './province-campaign.js';
 import {rankSectors,sectorIncome} from './campaign-model.js';
 import {incomeBandLabels} from './income-map.js';
 import {initCampaignParishIncome,titleCase} from './campaign-parish-income.js';
@@ -54,11 +55,26 @@ const metric = 'Gasto publicitario en USD dividido por visitas agendadas en el m
 const locationType = project => project.reference ? 'Acceso aproximado de referencia' : project.temporary ? 'Punto marcado en el mapa' : 'Punto registrado';
 const countLabel = (value, singular, plural) => number.format(value) + ' ' + (value === 1 ? singular : plural);
 
-export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,pickOnMap,previewRadius,updatePlanMap,matchesForProject,localityFor,showOrigins,download,shareQuery,onProvinceComparison}) {
+// Both search scopes reuse successful census loads. A failed request can be retried.
+function censusLoader(filename) {
+  let request;
+  return () => {
+    if (!request) request=readCompressedJSON('./data/'+filename).catch(error=>{request=null;throw error;});
+    return request;
+  };
+}
+
+export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,pickOnMap,previewRadius,updatePlanMap,updateProvinceMap,matchesForProject,localityFor,showOrigins,download,shareQuery,onProvinceComparison}) {
   const building=$('campaign-building'), radius=$('campaign-radius'), cohort=$('campaign-age');
   const form=$('campaign-params'), objectives=$('campaign-rank');
   const rank=form.elements.namedItem('campaign-objective'), status=$('campaign-status'), limit=$('campaign-limit');
   const locationFields=$('campaign-location-fields'), viewResults=$('campaign-view-results');
+  const readResidents=censusLoader('campaign-residents.json.gz');
+  const readHouseholds=censusLoader('campaign-households.json.gz');
+  const scoreSettings=$('campaign-score-settings'), localScoreSlot=scoreSettings.parentElement;
+  const localLayout=$('campaign-local'), provinceSection=$('province-campaign');
+  const provinceHash='#campana-provincia';
+  let provinceActive=false;
   const codeInput=$('campaign-code'), adRadius=$('campaign-ad-radius');
   const outcomes = initCampaignOutcomes($('campaign-outcomes'));
   const incomeSelect=$('campaign-income-select');
@@ -85,6 +101,16 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     plannerVisible=true;
   }
 
+  const provincePlanner=initProvinceCampaign({
+    loadResidents:async()=>(await readResidents()).sectors,
+    loadHouseholds:readHouseholds,
+    localityFor:row=>{
+      const place=locality(row).replace(/^Parroquia urbana /i,'');
+      const canton=names.get(row.code.slice(0,4));
+      return [...new Set([place,canton].filter(Boolean).map(titleCase))].join(' · ');
+    },
+    download,updateMap:updateProvinceMap
+  });
   let parishIncome;
   parishIncome=initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuery,onApplyIncome,onProvinceComparison});
   function onApplyIncome(next) {
@@ -116,10 +142,44 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   function loadHouseholds() {
     if(householdRequest || households || !sectorIndex) return;
     householdError=false;
-    householdRequest=readCompressedJSON('./data/campaign-households.json.gz')
+    householdRequest=readHouseholds()
       .then(value=>{households=value;}).catch(()=>{householdError=true;})
       .finally(()=>{householdRequest=null;refresh();});
   }
+
+  function showScoreSettings(scoring) {
+    scoreSettings.hidden=!scoring;
+    scoreSettings.disabled=!scoring;
+    $('campaign-weight-summary').textContent=scoring && scoreScenario ?
+      (weightShares(scoreScenario.weights) || []).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(' · ') : '';
+  }
+
+  function setProvinceScope(active) {
+    if (provinceActive===active) return;
+    provinceActive=active;
+    $('campaign-scope-near').checked=!active;
+    $('campaign-scope-province').checked=active;
+    localLayout.hidden=active;
+    provinceSection.hidden=!active;
+    (active?$('province-campaign-score-slot'):localScoreSlot).append(scoreSettings);
+    lastView=null;
+    if (active) showScoreSettings(true);
+    provincePlanner.setActive(active);
+    if (!active) refresh();
+  }
+
+  function changeScope(active) {
+    setProvinceScope(active);
+    const hash=active?provinceHash:'#campana';
+    if (location.hash!==hash) history.replaceState(history.state,'',location.pathname+location.search+hash);
+  }
+  $('campaign-scope-near').onchange=()=>changeScope(false);
+  $('campaign-scope-province').onchange=()=>changeScope(true);
+  window.addEventListener('hashchange',()=>{
+    const anchor=$(location.hash.slice(1));
+    if (location.hash===provinceHash || (anchor && provinceSection.contains(anchor))) setProvinceScope(true);
+    else if (location.hash==='#campana' || (anchor && localLayout.contains(anchor))) setProvinceScope(false);
+  },{capture:true});
 
   function syncForm(project) {
     const single=applied.mode==='sector';
@@ -137,8 +197,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     radius.setAttribute('aria-invalid',String(!single && !radius.validity.valid));
     viewResults.textContent=single?'Consultar sector':'Ver sectores';
     const scoring=!single && usesScore(rank.value);
-    $('campaign-score-settings').hidden=!scoring;
-    $('campaign-score-settings').disabled=!scoring;
+    showScoreSettings(scoring);
     $('campaign-rank-note').textContent=rankNotes[rank.value];
     $('campaign-income-field').hidden=!single && rank.value==='suitability';
     $('campaign-income-label').textContent=single || usesIncome(rank.value)
@@ -147,8 +206,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     $('campaign-audience-fields').hidden=$('campaign-age-field').hidden && $('campaign-income-field').hidden;
     $('campaign-age-label-input').textContent=!single && rank.value==='cohort' ? 'Grupo de edad para ordenar' : 'Edad de los residentes (referencia)';
     $('campaign-score-retry').hidden=!scoring || (!gridError && scoreScenario!==null);
-    $('campaign-weight-summary').textContent=scoring && scoreScenario ?
-      (weightShares(scoreScenario.weights) || []).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(' · ') : '';
+
     $('campaign-income-load-retry').hidden=!householdError || $('campaign-income-field').hidden;
   }
 
@@ -202,7 +260,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   async function loadData() {
     loading=true;
     try {
-      const json=await readCompressedJSON('./data/campaign-residents.json.gz');
+      const json=await readResidents();
       if(json.unit!=='residents') throw Error('Unidad censal desconocida');
       byCode=new Map(json.sectors.map(row=>[row[0],row]));
       cohort.replaceChildren(new Option('Todas las edades','all'),...json.cohorts.map((range,i)=>new Option(ageLabel(range),String(i))));
@@ -213,7 +271,9 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     finally {loading=false;refresh();}
   }
   function useSector(code,scroll=true) {
-    selectedCode=codeInput.value=code.trim();applied.mode='sector';plannerVisible=true;refresh();
+    selectedCode=codeInput.value=code.trim();applied.mode='sector';plannerVisible=true;
+    if (provinceActive) changeScope(false);
+    refresh();
     if(scroll) {showAnalysis('campana',false);focusResults();}
   }
   function writeExport() {
@@ -471,6 +531,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   }
 
   function refresh() {
+    if (provinceActive) return;
     const waitingAtStatus=document.activeElement===status;
     const {project:active,buildings,matches,sample,localities,selectionStarted}=state();
     const project=active ?? (selectionStarted?null:buildings[0]);
@@ -583,8 +644,17 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     parishIncome.setScoreScenario(next,controls);
     if (JSON.stringify(next)===JSON.stringify(scoreScenario)) return;
     scoreScenario=next;
-    if (usesScore(applied.rank)) refresh();
+    provincePlanner.setScenario(next);
+    if (provinceActive) showScoreSettings(true);
+    else if (usesScore(applied.rank)) refresh();
   }
-  refresh();
-  return {refresh,useSector,compareParish:parishIncome.compareParish,setScoreScenario,showParishIncomeBand:parishIncome.showBand,useProject(){plannerVisible=true;applied.mode='near';refresh();},setHospitals(items){facilitiesReady=true;hospitals=items;refresh();}};
+  if (location.hash===provinceHash) setProvinceScope(true);
+  else refresh();
+  return {
+    refresh,useSector,setScoreScenario,
+    compareParish(code){if(provinceActive)changeScope(false);parishIncome.compareParish(code);},
+    showParishIncomeBand:parishIncome.showBand,
+    useProject(){plannerVisible=true;applied.mode='near';if(provinceActive)changeScope(false);refresh();},
+    setHospitals(items){facilitiesReady=true;hospitals=items;refresh();}
+  };
 }
