@@ -3,6 +3,14 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {gunzipSync} from 'node:zlib';
 import {rankSectors} from '../docs/campaign-model.js';
+import {buildLocalGrid} from '../docs/subdivision-suitability.js';
+import {presets} from '../docs/suitability-model.js';
+
+const dataDir = new URL('../docs/data/', import.meta.url);
+function readData(path) {
+  const bytes = readFileSync(new URL(path, dataDir));
+  return JSON.parse(path.endsWith('.gz') ? gunzipSync(bytes) : bytes);
+}
 
 const project = {lat: 0, lon: 0};
 const sectors = [
@@ -49,9 +57,8 @@ test('pairs distinct non-pilot sectors in priority order; breaks population ties
 });
 
 test('reproduces the published 2022 reference example at ten kilometers', () => {
-  const dataDir = new URL('../docs/data/', import.meta.url);
-  const census = JSON.parse(gunzipSync(readFileSync(new URL('campaign-residents.json.gz', dataDir))));
-  const buildings = JSON.parse(readFileSync(new URL('buildings.json', dataDir)));
+  const census = readData('campaign-residents.json.gz');
+  const buildings = readData('buildings.json');
   const velin = buildings.find(b => b.id === 'velin-tower');
   const result = rankSectors(census.sectors, velin, 10, 'population', 3);
   assert.equal(result.rows.length, 3532);
@@ -63,15 +70,10 @@ test('reproduces the published 2022 reference example at ten kilometers', () => 
 });
 
 test('published sector income estimates use their household ages and an applied band', () => {
-  const dataDir = new URL('../docs/data/', import.meta.url);
-  const read = path => {
-    const bytes = readFileSync(new URL(path, dataDir));
-    return JSON.parse(path.endsWith('.gz') ? gunzipSync(bytes) : bytes);
-  };
-  const households = read('campaign-households.json.gz');
-  const census = read('campaign-residents.json.gz');
-  const velin = read('buildings.json')[0];
-  const {provinces,zones} = read('sectors/index.json');
+  const households = readData('campaign-households.json.gz');
+  const census = readData('campaign-residents.json.gz');
+  const velin = readData('buildings.json')[0];
+  const {provinces,zones} = readData('sectors/index.json');
   const codes = census.sectors.map(s => s[0]);
   assert.deepEqual(Object.keys(households).sort(), codes.sort());
   const run = (rank,band) => rankSectors(census.sectors,velin,10,rank,3,null,households,{provinces,band});
@@ -86,7 +88,7 @@ test('published sector income estimates use their household ages and an applied 
   assert.equal(total(byIncome), 101);
   for(const row of byIncome) {
     const zone = row.code.slice(0,9);
-    const sector = read('sectors/'+zones[zone][0])[zone].find(([suffix])=>suffix===row.code.slice(9));
+    const sector = readData('sectors/'+zones[zone][0])[zone].find(([suffix])=>suffix===row.code.slice(9));
     assert.deepEqual(households[row.code],sector[1].slice(4));
   }
 });
@@ -100,4 +102,61 @@ test('the income ranking excludes missing estimates and bands with no estimated 
   assert.equal(plan.rows.length,3);
   assert.deepEqual(plan.shortlist.map(r=>r.code),['240003']);
   assert.deepEqual(plan.shortlist[0].income,{eligible:20,estimated:10,share:.5});
+});
+
+test('VELIN sector selections change with service weights, income band and campaign method', () => {
+  const {sectors} = readData('campaign-residents.json.gz');
+  const households = readData('campaign-households.json.gz');
+  const velin = readData('buildings.json').find(building => building.id === 'velin-tower');
+  const {provinces} = readData('sectors/index.json');
+  const grid = buildLocalGrid(readData('infra/grid.json'), readData('infra/density.json'),
+    readData('infra/amenity-distances.json.gz'));
+  function run(order, preset, band, limit = 10) {
+    const scenario = {weights:presets[preset], radius:5, scope:'all', limit:3};
+    return rankSectors(sectors, velin, 10, order, limit, null, households, {provinces, band}, {scenario, grid});
+  }
+  const codes = plan => plan.shortlist.map(row => row.code);
+  const schools = run('suitability', 'onlySchool', 1, 12);
+  const hospitals = run('suitability', 'onlyHospital', 1);
+  assert.equal(schools.shortlist.length, 10);
+  assert.equal(schools.shortlist[0].code, '090150191007');
+  assert.equal(hospitals.shortlist[0].code, '090150269003');
+  assert.equal(schools.shortlist[0].score, 100);
+  assert.ok(codes(schools).every(code => !codes(hospitals).includes(code)));
+  assert.deepEqual(codes(schools), codes(run('suitability', 'onlySchool', 4)));
+  const lowIncome = run('income', 'onlySchool', 1);
+  const highIncome = run('income', 'onlyHospital', 4);
+  assert.ok(codes(lowIncome).some(code => !codes(highIncome).includes(code)));
+  assert.deepEqual(codes(highIncome), codes(run('income', 'onlySchool', 4)));
+  const lowCombined = run('combined', 'onlySchool', 1);
+  const highCombined = run('combined', 'onlySchool', 4);
+  assert.equal(lowCombined.shortlist[0].code, '090150185007');
+  assert.equal(highCombined.shortlist[0].code, '090150150010');
+  assert.equal(run('combined', 'onlyHospital', 4).shortlist[0].code, '090150299001');
+  for (const row of highCombined.shortlist) assert.equal(row.priority, row.score * row.income.share);
+  for (const plan of [schools, hospitals, lowIncome, highIncome, lowCombined, highCombined]) {
+    assert.equal(plan.total, 1493878);
+    assert.deepEqual(codes(plan), plan.rows.slice(0, 10).map(row => row.code));
+    assert.ok(plan.pairs.every(({reference}) => !codes(plan).includes(reference.code)));
+  }
+});
+
+test('missing suitability and income cannot qualify through the zero-score tie breaker', () => {
+  const grid = buildLocalGrid({columns:['lon','lat','code','roadKm'], cells:[[0,0,'09',5]]},
+    {radiiKm:[5], columns:['school','all'], cells:[[0,0,[[1,1]]]]});
+  const scoring = {grid, scenario:{weights:[0,0,100], radius:5, scope:'all', limit:3}};
+  const records = [
+    ['090001',0,.05,10,[]], // Outside the 850 m grid coverage.
+    ['090002',0,0,20,[]],   // Covered, income unavailable.
+    ['090003',0,0,30,[]]    // Covered, measured road proximity score of zero.
+  ];
+  const households = {'090003':[5,0,0,0]};
+  const income = {band:0, provinces:{'09':Array.from({length:4}, () => ({shares:[1]}))}};
+  const run = order => rankSectors(records, project, 10, order, 10, null, households, income, scoring);
+  assert.deepEqual(run('suitability').shortlist.map(row => row.code), ['090002','090003']);
+  const combined = run('combined');
+  assert.deepEqual(combined.shortlist.map(row => row.code), ['090003']);
+  assert.equal(combined.shortlist[0].priority, 0);
+  assert.equal(combined.total, 60);
+  assert.equal(rankSectors(records, project, 10, 'suitability', 10).shortlist.length, 0);
 });

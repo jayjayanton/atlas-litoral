@@ -470,6 +470,13 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 #campana .campaign-settings-title { margin:0; font-size:1.02rem; font-weight:680; color:var(--night); }
 #campaign-settings-panel[open] > summary { padding-bottom:13px; }
 #campana .campaign-controls { display:grid; grid-template-columns:1fr; align-items:start; gap:12px; }
+#campaign-rank-note, #campaign-weight-summary { margin:0; }
+#campaign-score-settings { display:grid; gap:.45rem; min-width:0; margin:0; border:0; padding:0; }
+#campaign-adjust-weights summary { cursor:pointer; font-size:.875rem; }
+#campaign-weights .suit-weight { grid-template-columns:minmax(0,1fr) 3.5rem 3.25rem; gap:.25rem; }
+#campaign-weights .suit-weight-name { grid-column:1 / -1; display:flex; align-items:center; }
+#campaign-weights .suit-weight-name input { width:1rem; min-height:1rem; height:1rem; }
+#campaign-weights input[type=range] { min-height:1.75rem; }
 .campaign-controls label { font-size:.86rem; line-height:1.35; font-weight:650; color:#514149; gap:5px; }
 #campana .campaign-controls select, #campana .campaign-controls input,
 .outcomes-fields input {

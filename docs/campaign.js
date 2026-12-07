@@ -5,12 +5,24 @@ import {initCampaignParishIncome} from './campaign-parish-income.js';
 import {initCampaignOutcomes} from './campaign-outcomes.js';
 import {nearestFacility} from './access-model.js';
 import {readCompressedJSON} from './compressed-json.js';
+import {criterionNames,weightShares} from './suitability-model.js';
+import {loadLocalGrid} from './subdivision-suitability.js';
 
 const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('es-EC');
 const percent = new Intl.NumberFormat('es-EC',{style:'percent',maximumFractionDigits:1});
 const km = n => n.toLocaleString('es-EC',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
 const ageLabel = ([lo,hi]) => hi===120?lo+' años o más':lo+'–'+hi+' años';
+const usesScore = order => order === 'suitability' || order === 'combined';
+const usesIncome = order => order === 'income' || order === 'combined';
+const rankNotes = {
+  suitability:'Primero aparecen los sectores con mayor puntaje para los servicios que elijas.',
+  income:'Primero aparecen los sectores con más hogares estimados en el tramo que elijas.',
+  combined:'Se multiplica la aptitud por la proporción estimada de hogares en el tramo. Una aptitud de 80 y un 20 % en el tramo dan 16 puntos.',
+  near:'Primero aparecen los sectores más cercanos al proyecto.',
+  population:'Primero aparecen los sectores con más residentes censados.',
+  cohort:'Primero aparecen los sectores con más residentes del grupo de edad elegido.'
+};
 const bands = [[18,24],[25,34],[35,44],[45,54],[55,64],[65,120]];
 
 function adsAgeNote(range) {
@@ -30,7 +42,8 @@ const columns = [
   'proporcion_grupo_en_seleccion','proporcion_grupo_en_radio','criterio_de_medicion',
   'localidad_del_punto_interior','consultas_compatibles_canton_origen_90d_una_fila_por_canton',
   'sector_piloto_asociado','diferencia_residentes_referencia_menos_piloto',
-  'ingreso_mensual_del_hogar_usd','hogares_con_edad_del_representante','hogares_estimados_en_tramo','proporcion_estimada_de_hogares_en_tramo'
+  'ingreso_mensual_del_hogar_usd','hogares_con_edad_del_representante','hogares_estimados_en_tramo','proporcion_estimada_de_hogares_en_tramo',
+  'aptitud_0_a_100','prioridad_combinada_0_a_100','pesos_de_aptitud','radio_de_servicios_km','red_hospitalaria','distancia_maxima_a_vias_km'
 ];
 
 const metric = 'Gasto publicitario en USD dividido por visitas agendadas en el mismo período';
@@ -42,7 +55,15 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   const mode=$('campaign-mode'), rank=$('campaign-rank'), status=$('campaign-status'), limit=$('campaign-limit');
   const codeInput=$('campaign-code'), adRadius=$('campaign-ad-radius');
   const outcomes = initCampaignOutcomes($('campaign-outcomes'));
-  let appliedIncome=sectorIndex?{label:incomeBandLabels(sectorIndex.incomeCuts)[1],band:1,provinces:sectorIndex.provinces}:null;
+  const incomeSelect=$('campaign-income-select');
+  const standardBands=sectorIndex ? incomeBandLabels(sectorIndex.incomeCuts).map((label,band)=>({label,band,provinces:sectorIndex.provinces})) : [];
+  incomeSelect.replaceChildren(...standardBands.map(({label,band})=>new Option(label,String(band))));
+  let appliedIncome=standardBands[1] ?? null;
+  incomeSelect.disabled=!standardBands.length;
+  incomeSelect.value=String(appliedIncome?.band ?? '');
+  let scoreScenario, grid, gridLoading=false, gridError=false;
+  const campaignSection=$('campana');
+  let plannerVisible=campaignSection.contains($(location.hash.slice(1))) || !window.IntersectionObserver;
   let households, householdRequest, householdError=false;
   let applied={mode:mode.value,radius:radius.value,age:cohort.value,rank:rank.value,limit:limit.value};
   let pendingBuilding;
@@ -53,7 +74,6 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   let data,byCode,loading=false,failed=false,optionsList,lastView,exportPlan;
   let hospitals=null,facilitiesReady=false,selectedCode='',mapKey='';
   const initial=new URL(location.href).searchParams;
-  if (matchMedia('(max-width:570px)').matches && !initial.has('sectorCampana')) $('campaign-settings-panel').open = false;
   if(initial.has('sectorCampana')) {
     selectedCode=codeInput.value=initial.get('sectorCampana').trim();
     applied.mode=mode.value='sector';
@@ -62,12 +82,29 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   let parishIncome;
   parishIncome=initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuery,onApplyIncome,onProvinceComparison});
   function onApplyIncome(next) {
-    // Custom ranges carry new provincial weights. The label identifies their actual bounds.
-    if(next?.label===appliedIncome?.label && next?.band===appliedIncome?.band) return;
+    // The advanced comparison can supply a custom range with its own provincial probabilities.
+    if (!next && usesIncome(applied.rank)) return;
+    if (next?.label===appliedIncome?.label && next?.band===appliedIncome?.band) return;
     appliedIncome=next;
-    if(!next && applied.rank==='income') applied={...applied,rank:'population'};
-    if(!next && rank.value==='income') rank.value='population';
+    updateBandSelect();
     if(parishIncome)refresh();
+  }
+
+  function updateBandSelect() {
+    incomeSelect.querySelector('[value="advanced"]')?.remove();
+    const band=standardBands.find(entry=>entry.label===appliedIncome?.label);
+    if (band) incomeSelect.value=String(band.band);
+    else {
+      incomeSelect.add(new Option(appliedIncome?.label ?? 'Todos los tramos','advanced'));
+      incomeSelect.value='advanced';
+    }
+  }
+
+  function requestGrid() {
+    if (grid || gridLoading || gridError || !plannerVisible) return;
+    gridLoading=true;
+    loadLocalGrid().then(value=>{grid=value;}).catch(()=>{gridError=true;})
+      .finally(()=>{gridLoading=false;refresh();});
   }
 
   function loadHouseholds() {
@@ -82,19 +119,28 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     const single=mode.value==='sector';
     $('campaign-specific').hidden=!single;
     $('campaign-near').hidden=single;
+    $('campaign-location-fields').hidden=single;
     radius.disabled=single;
     codeInput.disabled=!single;
     codeInput.required=single;
-    $('campaign-apply').textContent=single?'Consultar sector':'Calcular sectores';
-    rank.querySelector('[value="cohort"]').disabled=cohort.value==='all';
-    rank.querySelector('[value="income"]').disabled=!appliedIncome||!households;
-    if(cohort.value==='all' && rank.value==='cohort') rank.value='population';
+    $('campaign-apply').textContent=single?'Consultar sector':'Aplicar proyecto y radio';
+    const scoring=!single && usesScore(rank.value);
+    $('campaign-score-settings').hidden=!scoring;
+    $('campaign-score-settings').disabled=!scoring;
+    $('campaign-rank-note').textContent=rankNotes[rank.value];
+    $('campaign-income-field').hidden=!single && rank.value==='suitability';
+    $('campaign-income-label').textContent=single || usesIncome(rank.value)
+      ? 'Tramo de ingreso mensual del hogar' : 'Ingreso mensual del hogar (referencia)';
+    $('campaign-age-field').hidden=!single && (usesScore(rank.value) || usesIncome(rank.value));
+    $('campaign-age-label-input').textContent=!single && rank.value==='cohort' ? 'Grupo de edad para ordenar' : 'Edad de los residentes (referencia)';
+    $('campaign-score-retry').hidden=!scoring || (!gridError && scoreScenario!==null);
+    $('campaign-weight-summary').textContent=scoring && scoreScenario ?
+      (weightShares(scoreScenario.weights) || []).flatMap((share,i)=>share>0?[criterionNames[i]+' '+percent.format(share)]:[]).join(' · ') : '';
     const changed=mode.value!==applied.mode || cohort.value!==applied.age ||
       (single?codeInput.value.trim()!==selectedCode:
         pendingBuilding!==undefined || radius.value!==applied.radius || limit.value!==applied.limit || rank.value!==applied.rank);
     $('campaign-pending').hidden=!changed;
-    $('campaign-income-band').textContent=appliedIncome?.label||'Todos los tramos';
-    $('campaign-income-load-retry').hidden=!householdError;
+    $('campaign-income-load-retry').hidden=!householdError || $('campaign-income-field').hidden;
   }
 
   function submitSettings(event) {
@@ -160,8 +206,9 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   }
   function writeExport() {
     if(!exportPlan) return;
-    const {project, radiusKm, order, age, plan, rows, hospital, matches}=exportPlan;
+    const {project, radiusKm, order, age, plan, rows, hospital, matches, income, scenario}=exportPlan;
     const pilotSize=plan?.shortlist.length ?? 0;
+    const pilotCodes=new Set(plan?.shortlist.map(row=>row.code));
     const paired=new Map(plan?.pairs.map(pair=>[pair.reference.code,pair.pilot]) ?? []);
     const seenCantons=new Set();
     const lines=rows.map((row,index)=>{
@@ -173,12 +220,14 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
         row.code,names.get(row.code.slice(0,4)),areaName(row.code),row.lat,row.lon,data.year,
         row.residents,age ?? 'Todas las edades',row.count,row.count/row.residents,project?.name,radiusKm,
         order,row.distance==null?null:Number(row.distance.toFixed(2)),hospital?.item.name,
-        hospital?Number(hospital.km.toFixed(2)):null,plan?(index<pilotSize?'Selección':'Resto del radio'):'Sector consultado',
+        hospital?Number(hospital.km.toFixed(2)):null,plan?(pilotCodes.has(row.code)?'Selección':'Resto del radio'):'Sector consultado',
         plan?index+1:null,project?.lat,project?.lon,project?locationType(project):null,pilotSize||null,
         plan?.rows.length,plan?.pilot,plan?.total,plan?plan.pilotGroup/plan.pilot:null,
         plan?plan.group/plan.total:null,plan?metric:null,locality(row),queries,partner?.code,
-        partner?row.residents-partner.residents:null,appliedIncome?.label,
-        row.income?.eligible,row.income?Math.round(row.income.estimated):null,row.income?.share
+        partner?row.residents-partner.residents:null,income?.label,
+        row.income?.eligible,row.income?Math.round(row.income.estimated):null,row.income?.share,
+        row.score, row.priority, scenario?.weights.map((w,i)=>criterionNames[i]+' '+w).join(' | '),
+        scenario?.radius, scenario?.scope, scenario?.limit
       ];
     });
     download(plan?'atlas_litoral_plan_de_campana.csv':'atlas_litoral_sector.csv',[columns,...lines]);
@@ -191,7 +240,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
       mapKey=key;
       updatePlanMap?.(plan?{project,radius:radiusKm,shortlist:plan.shortlist,references}:null);
     }
-    outcomes.setPlan(references.length?JSON.stringify([key,applied.rank,applied.limit,applied.age,...(applied.rank==='income'?[appliedIncome?.label]:[]),project.price,project.rooms,project.sector]):null);
+    outcomes.setPlan(references.length?JSON.stringify([key,applied.rank,applied.limit,applied.age,usesIncome(applied.rank)?appliedIncome?.label:null,usesScore(applied.rank)?scoreScenario:null,project.price,project.rooms,project.sector]):null);
   }
 
   function unavailable(message) {
@@ -222,14 +271,14 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     updateGeographies(null,null,null);
     const detail={code,lat,lon,residents,count,income:sectorIncome(code,households,appliedIncome)};
     showIncome([detail],true);
-    exportPlan={age,order:'Sector elegido',rows:[detail]};
+    exportPlan={age,order:'Sector elegido',rows:[detail],income:appliedIncome};
   }
 
-  function showIncome(rows,single) {
+  function showIncome(rows,single,income=appliedIncome) {
     const card=$('campaign-income-result');
-    card.hidden=!appliedIncome;
-    if(!appliedIncome)return;
-    $('campaign-income-heading').textContent='Ingreso mensual del hogar · '+appliedIncome.label+' · '+(single?'sector consultado':'sectores seleccionados');
+    card.hidden=!income;
+    if(!income)return;
+    $('campaign-income-heading').textContent='Ingreso mensual del hogar · '+income.label+' · '+(single?'sector consultado':'sectores seleccionados');
     const available=rows.filter(row=>row.income);
     const eligible=available.reduce((sum,row)=>sum+row.income.eligible,0);
     const estimated=available.reduce((sum,row)=>sum+row.income.estimated,0);
@@ -238,13 +287,16 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
       ' hogares con edad conocida de su representante. Censo 2022 y ENIGHUR 2024–2025.':
       !households?(householdError?'No se pudieron cargar los conteos de hogares.':'Cargando los conteos de hogares…'):
       'Sin hogares con edad conocida del representante.';
-    if(eligible && applied.age!=='all')$('campaign-income-base').textContent+=' El filtro de edad describe residentes. El ingreso abarca los hogares con edad del representante conocida.';
+    if(eligible && applied.age!=='all' && (single || (!usesScore(applied.rank) && !usesIncome(applied.rank))))$('campaign-income-base').textContent+=' El filtro de edad describe residentes. El ingreso abarca los hogares con edad del representante conocida.';
   }
 
-  function renderRows(rows, age) {
+  function renderRows(rows, age, income) {
     const body=$('campaign-rows');
     body.replaceChildren();
-    $('campaign-income-column').hidden=!appliedIncome;
+    const scored=usesScore(applied.rank), combined=applied.rank==='combined';
+    $('campaign-score-column').hidden=!scored;
+    $('campaign-priority-column').hidden=!combined;
+    $('campaign-income-column').hidden=!income;
     $('campaign-age-column').hidden=!age;
     if(age) $('campaign-age-column').textContent=age;
     for(const row of rows) {
@@ -256,8 +308,10 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
       tr.insertCell().textContent=km(row.distance);
       tr.insertCell().textContent=number.format(row.residents);
       if(age) tr.insertCell().textContent=number.format(row.count)+' ('+percent.format(row.count/row.residents)+')';
-      if(appliedIncome)tr.insertCell().textContent=row.income?'≈ '+number.format(Math.round(row.income.estimated))+
-        ' de '+number.format(row.income.eligible):'Sin estimación';
+      if(income)tr.insertCell().textContent=row.income?'≈ '+number.format(Math.round(row.income.estimated))+
+        ' de '+number.format(row.income.eligible)+' ('+percent.format(row.income.share)+')':'Sin estimación';
+      if(scored)tr.insertCell().textContent=number.format(row.score);
+      if(combined)tr.insertCell().textContent=number.format(row.priority);
     }
   }
 
@@ -309,15 +363,35 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   function drawPlan(project,age,ageIndex,matches) {
     if(!project) return unavailable('Elige un proyecto o marca un punto en el mapa para comparar los sectores cercanos.');
     const radiusKm=Number(applied.radius);
-    const plan=rankSectors(data.sectors,project,radiusKm,applied.rank,Number(applied.limit),ageIndex,households,appliedIncome);
+    const scored=usesScore(applied.rank), income=applied.rank==='suitability'?null:appliedIncome;
+    if (scored) {
+      requestGrid();
+      if (scoreScenario===null || gridError) return unavailable('No se pudo cargar la aptitud de los sectores. Reintenta la carga o elige el método de ingreso.');
+      if (!scoreScenario || !grid) return unavailable('Cargando la malla de aptitud de los sectores…');
+      if (!scoreScenario.valid) return unavailable(scoreScenario.message || 'Revisa los pesos de aptitud.');
+    }
+    if (usesIncome(applied.rank)) {
+      if (!sectorIndex || !income) return unavailable('Faltan los tramos de ingreso de los hogares. Recarga la página para reintentar.');
+      if (!households) return unavailable(householdError?'No se pudieron cargar los hogares de los sectores. Reintenta la carga.':'Cargando los hogares por sector…');
+    }
+    if (applied.rank==='cohort' && ageIndex===null) return unavailable('Elige un grupo de edad para ordenar los sectores.');
+    const scenario=scored?scoreScenario:null;
+    const plan=rankSectors(data.sectors,project,radiusKm,applied.rank,Number(applied.limit),ageIndex,households,income,{scenario,grid});
     if(!plan.rows.length) return unavailable('No hay sectores censados dentro de este radio. Amplía el radio o elige otro proyecto.');
 
     const {rows,shortlist,total,pilot,group,pilotGroup}=plan;
-    if(!shortlist.length) return unavailable('Ningún sector de este radio tiene hogares estimados en el tramo. Ajusta el radio o el tramo de ingreso.');
+    if(!shortlist.length) {
+      if (applied.rank==='suitability') return unavailable('Ningún sector del radio tiene cobertura de aptitud. Amplía el radio o elige otro proyecto.');
+      if (applied.rank==='combined') return unavailable('Ningún sector del radio reúne una estimación de hogares en el tramo y un puntaje de aptitud. Ajusta el tramo o el radio.');
+      return unavailable('Ningún sector de este radio tiene hogares estimados en el tramo. Ajusta el radio o el tramo de ingreso.');
+    }
     const order=Array.from(rank.options).find(option=>option.value===applied.rank).textContent;
     const paired=plan.pairs.length;
     $('campaign-result-title').textContent='Sectores de prueba para '+project.name;
-    $('campaign-summary').textContent=km(radiusKm)+' desde el '+locationType(project).toLowerCase()+' · '+order+'.';
+    const criteria=[order];
+    if (scored) criteria.push($('campaign-weight-summary').textContent);
+    if (usesIncome(applied.rank)) criteria.push(income.label+' al mes');
+    $('campaign-summary').textContent=km(radiusKm)+' desde el '+locationType(project).toLowerCase()+' · '+criteria.join(' · ')+'.';
     $('campaign-announcement').textContent=countLabel(shortlist.length,'sector seleccionado','sectores seleccionados')+' de '+number.format(rows.length)+'. '+countLabel(pilot,'residente en la selección','residentes en la selección')+'.';
     $('campaign-pilot-size').textContent=number.format(shortlist.length);
     $('campaign-area-size').textContent='de '+countLabel(rows.length,'sector en el radio','sectores en el radio');
@@ -328,8 +402,8 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     $('campaign-age-benchmark').hidden=!age;
     if(age) $('campaign-age-benchmark').textContent=age+' · '+number.format(pilotGroup)+' residentes en la selección ('+percent.format(pilotGroup/pilot)+') y '+number.format(group)+' en todo el radio ('+percent.format(group/total)+').';
     $('campaign-google-age').hidden=true;
-    showIncome(shortlist,false);
-    renderRows(shortlist,age);
+    showIncome(shortlist,false,income);
+    renderRows(shortlist,age,income);
 
     renderReferences(plan);
     $('campaign-measure').hidden=!paired;
@@ -342,7 +416,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     if(hospital) $('campaign-hospital').textContent='Un dato para el anuncio: '+hospital.item.name+' figura a '+km(hospital.km)+' en línea recta desde el proyecto. Verifica el trayecto antes de ofrecer tiempos de viaje.';
     renderObserved(shortlist,matches);
     updateGeographies(project,radiusKm,plan);
-    exportPlan={project,radiusKm,order,age,plan,rows,hospital,matches};
+    exportPlan={project,radiusKm,order,age,plan,rows,hospital,matches,income,scenario};
   }
 
   function refresh() {
@@ -363,8 +437,10 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
       ? (sectorPoint ? {lat:sectorPoint[1],lon:sectorPoint[2],name:'Sector '+selectedCode} : null)
       : project, single);
     syncForm();
-    const ageIndex=applied.age==='all'?null:Number(applied.age);
-    const key=[single,selectedCode,project,matches,sample,localities,applied.rank,applied.radius,applied.limit,applied.age,data,failed,hospitals,facilitiesReady,households,householdError,appliedIncome];
+    // A cohort describes the consulted sector or a demographic comparison.
+    const showAge=single || (!usesScore(applied.rank) && !usesIncome(applied.rank));
+    const ageIndex=showAge && applied.age!=='all'?Number(applied.age):null;
+    const key=[single,selectedCode,project,matches,sample,localities,applied.rank,applied.radius,applied.limit,applied.age,data,failed,hospitals,facilitiesReady,households,householdError,appliedIncome,grid,gridError,scoreScenario,plannerVisible];
     if(lastView && key.every((v,i)=>v===lastView[i])) return;
     lastView=key;
     $('campaign-retry').hidden=!failed;
@@ -389,10 +465,38 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     pendingBuilding=building.value===current?.id?undefined:building.value;
     syncForm();
   };
-  radius.oninput=mode.onchange=cohort.onchange=rank.onchange=limit.onchange=codeInput.oninput=syncForm;
+  radius.oninput=codeInput.oninput=syncForm;
+  mode.onchange=()=>{
+    applied.mode=mode.value;
+    if (mode.value==='near') plannerVisible=true;
+    refresh();
+  };
+  rank.onchange=limit.onchange=cohort.onchange=event=>{
+    plannerVisible=true;
+    if (!appliedIncome && usesIncome(rank.value)) {
+      appliedIncome=standardBands[1] ?? null;
+      updateBandSelect();
+    }
+    if (mode.value==='near' && event.currentTarget===rank && (usesScore(rank.value) || usesIncome(rank.value))) cohort.value='all';
+    applied={...applied,rank:rank.value,limit:limit.value,age:cohort.value};
+    refresh();
+  };
+  incomeSelect.onchange=()=>{
+    const selected=standardBands[Number(incomeSelect.value)];
+    if (!selected) return;
+    appliedIncome=selected;
+    updateBandSelect();
+    parishIncome.setBandDraft(incomeSelect.value);
+    refresh();
+  };
+  $('campaign-score-retry').onclick=()=>{
+    if (scoreScenario===null) {window.location.reload();return;}
+    gridError=false;
+    requestGrid();
+    refresh();
+  };
   $('campaign-back').onclick=()=>{applied.mode=mode.value='near';refresh();mode.focus();};
   $('campaign-params').onsubmit=submitSettings;
-  $('campaign-income-link').onclick=()=>{ $('ingresos-parroquiales').open=true; };
   $('campaign-income-load-retry').onclick=loadHouseholds;
   $('campaign-pick').onclick=pickOnMap;
   $('campaign-preview').onclick=()=>{
@@ -403,6 +507,19 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   $('campaign-retry').onclick=()=>{failed=false;lastView=null;refresh();};
   $('campaign-export').onclick=writeExport;
   $('campaign-all-origins').onclick=()=>showOrigins(exportPlan.project);
+  if (!plannerVisible) {
+    const observer=new IntersectionObserver(entries=>{
+      if (!entries.some(entry=>entry.isIntersecting)) return;
+      plannerVisible=true;observer.disconnect();refresh();
+    },{rootMargin:'200px'});
+    observer.observe(campaignSection);
+  }
+  function setScoreScenario(next,controls) {
+    parishIncome.setScoreScenario(next,controls);
+    if (JSON.stringify(next)===JSON.stringify(scoreScenario)) return;
+    scoreScenario=next;
+    if (usesScore(applied.rank)) refresh();
+  }
   loadHouseholds();refresh();
-  return {refresh,useSector,compareParish:parishIncome.compareParish,setScoreScenario:parishIncome.setScoreScenario,showParishIncomeBand:parishIncome.showBand,useProject(){pendingBuilding=undefined;applied.mode=mode.value='near';refresh();},setHospitals(items){facilitiesReady=true;hospitals=items;refresh();}};
+  return {refresh,useSector,compareParish:parishIncome.compareParish,setScoreScenario,showParishIncomeBand:parishIncome.showBand,useProject(){pendingBuilding=undefined;applied.mode=mode.value='near';refresh();},setHospitals(items){facilitiesReady=true;hospitals=items;refresh();}};
 }

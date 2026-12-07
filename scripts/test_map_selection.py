@@ -139,7 +139,7 @@ def check_sector_scope(page, base, touch):
     select.select_option("velin-tower")
 
     polygons = page.locator(".leaflet-census-sectors-pane path")
-    neighbors = page.locator(".leaflet-neighbor-sectors-pane path")
+    neighbors = page.locator("#legend .neighbor-sectors-key")
     toggle = page.locator("#sector-neighbors")
 
     # Move from the municipal parish in the reported screenshot to the sector.
@@ -148,7 +148,8 @@ def check_sector_scope(page, base, touch):
     page.locator('[data-level="sector"]').click()
     expect(page.locator("#geo-pop")).to_have_text("375")
     expect(toggle).to_be_visible()
-    expect(toggle).not_to_be_checked()
+    expect(toggle).to_be_checked()
+    toggle.uncheck()
     expect(neighbors).to_have_count(0)
     expect(page.locator(".leaflet-parish-outlines-pane path")).to_have_count(0)
     page.locator("#map-view").select_option("sectors")
@@ -180,7 +181,7 @@ def check_sector_scope(page, base, touch):
     expect(neighbors).to_have_count(0)
     toggle.check()
     expect(neighbors.first).to_be_attached()
-    assert all(p.get_attribute("fill") == "none" for p in neighbors.all())
+    expect(page.locator(".leaflet-neighbor-sectors-pane canvas")).to_be_visible()
     expect_sector("090150224002", "375", "116")
     page.locator("#legend").get_by_role("button", name="Usar en campaña").click()
     expect(page.locator("#campaign-mode")).to_have_value("sector")
@@ -226,8 +227,116 @@ def check_sector_scope(page, base, touch):
     # A bookmarked sector produces the same single-sector selection on a fresh load.
     page.goto(base + "?capa=sectors&sector=090150224002#explorar", wait_until="domcontentloaded")
     expect_sector("090150224002", "375", "116")
-    expect(toggle).not_to_be_checked()
-    expect(neighbors).to_have_count(0)
+    expect(toggle).to_be_checked()
+    expect(neighbors.first).to_be_attached()
+
+
+def check_marketing_sectors(page):
+    page.locator("#building-select").select_option("velin-tower")
+    page.locator("#plan-selected-project").click()
+    config = page.locator("#campaign-settings-panel")
+    if not config.evaluate("panel => panel.open"):
+        config.locator("summary").first.click()
+    method = page.locator("#campaign-rank")
+    preset = page.locator("#campaign-suit-preset")
+    band = page.locator("#campaign-income-select")
+    limit = page.locator("#campaign-limit")
+    codes = page.locator("#campaign-rows tr td:first-child small")
+    expect(method).to_have_value("suitability")
+    expect(limit).to_have_value("10")
+    choices = limit.locator("option").evaluate_all("options => options.map(option => Number(option.value))")
+    assert choices == list(range(1, 11))
+
+    # Compare the actual sector codes, the numbered pins and the exported plan.
+    map_panel = page.locator("#campaign-map-panel")
+    if not map_panel.evaluate("panel => panel.open"):
+        map_panel.locator("summary").first.click()
+    pins = page.locator("#campaign-plan-map .campaign-sector-pin")
+
+    def applied_codes(count):
+        expect(codes).to_have_count(count)
+        expected = codes.all_text_contents()
+        expect(pins).to_have_count(count)
+        for i, code in enumerate(expected):
+            expect(pins.nth(i)).to_have_attribute("title", re.compile(rf"\b{code}$"))
+        return expected
+
+    preset.select_option("onlySchool")
+    expect(codes.first).to_have_text("090150191007")
+    schools = applied_codes(10)
+    preset.select_option("onlyHospital")
+    expect(codes.first).to_have_text("090150269003")
+    hospitals = applied_codes(10)
+    assert set(hospitals) != set(schools)
+
+    method.select_option("income")
+    band.select_option("0")
+    expect(codes.nth(2)).to_have_text("090150534001")
+    low = applied_codes(10)
+    band.select_option("4")
+    expect(codes.nth(2)).to_have_text("090150160001")
+    high = applied_codes(10)
+    assert set(low) != set(high)
+
+    method.select_option("combined")
+    expect(codes.first).to_have_text("090150299001")
+    combined = applied_codes(10)
+    assert set(combined) != set(high)
+    assert set(combined) != set(hospitals)
+    with page.expect_download() as exported:
+        page.locator("#campaign-export").click()
+    with exported.value.path().open(encoding="utf-8-sig", newline="") as data:
+        selected = list(csv.DictReader(data))[:10]
+    assert [row["codigo_sector"] for row in selected] == combined
+    assert all("2.000" in row["ingreso_mensual_del_hogar_usd"] for row in selected)
+
+    limit.select_option("7")
+    expect(codes).to_have_text(combined[:7])
+    assert applied_codes(7) == combined[:7]
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def check_marketing_subdivisions(page, base):
+    page.goto(base + "?comparar=aptitud&division=census#ingresos-parroquiales", wait_until="domcontentloaded")
+    method = page.locator("#parish-query-mode")
+    limit = page.locator("#parish-result-limit")
+    preset = page.locator("#parish-suit-preset")
+    names = page.locator("#parish-income-list button strong")
+    pins = page.locator("#parish-income-map .parish-income-number")
+    expect(method).to_have_value("suitability")
+    page.locator("#parish-area-level").select_option("zone")
+    page.locator("#parish-parent-select").select_option("240150")
+    expect(limit).to_have_value("10")
+    preset.select_option("onlySchool")
+    expect(names).to_have_count(10, timeout=30000)
+    expect(names.first).to_contain_text("Zona")
+    schools = names.all_text_contents()
+    preset.select_option("onlyHospital")
+    expect(names).not_to_have_text(schools)
+    expect(pins).to_have_count(10)
+
+    # A manual audience band is available for both geographic levels and is
+    # preserved when crossing from audience-only to the combined method.
+    method.select_option("income")
+    band = page.locator("#parish-income-band")
+    band.select_option("4")
+    expect(page.locator("#parish-applied-filters")).to_contain_text("$2.000")
+    expect(preset).to_be_hidden()
+    audience = names.all_text_contents()
+    method.select_option("target")
+    expect(band).to_have_value("4")
+    expect(names).not_to_have_text(audience)
+    expect(pins).to_have_count(10)
+
+    page.locator("#parish-area-level").select_option("sector")
+    page.locator("#parish-parent-select").select_option("090150")
+    page.locator("#parish-zone-select").select_option("090150224")
+    expect(names.first).to_contain_text("Zona 224 · Sector", timeout=30000)
+    limit.select_option("3")
+    expect(names).to_have_count(3)
+    expect(pins).to_have_count(3)
+    names.first.click()
+    expect(page.locator("#parish-income-list button").first).to_have_attribute("aria-pressed", "true")
 
 
 def check_campaign_parishes(page, base):
@@ -245,11 +354,9 @@ def check_campaign_parishes(page, base):
         settings.locator("summary").first.click()
     pilot = page.locator("#campaign-pilot-size")
     homes = page.locator("#campaign-income-estimate")
-    expect(pilot).to_have_text("3")
+    # Retain the published population example while the new default uses suitability.
+    page.locator("#campaign-rank").select_option("population")
     page.locator("#campaign-limit").select_option("5")
-    expect(page.locator("#campaign-pending")).to_be_visible()
-    expect(pilot).to_have_text("3")
-    page.locator("#campaign-radius").press("Enter")
     expect(pilot).to_have_text("5")
     expect(page.locator("#campaign-pilot-pop")).to_have_text("6.943")
 
@@ -310,8 +417,6 @@ def check_campaign_parishes(page, base):
     sector_rows = page.locator("#campaign-rows tr")
     original = sector_rows.locator("button").all_inner_texts()
     page.locator("#campaign-rank").select_option("income")
-    expect(sector_rows.locator("button")).to_have_text(original)
-    page.locator("#campaign-apply").click()
     expect(sector_rows.nth(3)).to_contain_text("090150183006")
     assert sector_rows.locator("button").all_inner_texts() != original
     # The exported plan must match the last calculated band while a different
@@ -377,18 +482,14 @@ def check_province_targeting(page):
     expect(provinces.first.locator("th")).to_contain_text("Guayas")
     expect(provinces.first).to_contain_text("516.477")
     expect(parish).to_contain_text("Urdaneta")
-    before = provinces.all_inner_texts()
 
     preset.select_option("tourism")
-    expect(provinces).to_have_text(before, use_inner_text=True)
-    apply.click()
     expect(provinces.first.locator("th")).to_contain_text("Santa Elena")
     expect(provinces.first).to_contain_text("49.285")
     expect(parish).to_contain_text("Salinas")
     page.locator("#province-campaign-map").click()
     expect(page.locator("#map-view")).to_have_value("province-campaign")
     expect(page.locator("#legend")).to_contain_text("Santa Elena")
-    before = provinces.all_inner_texts()
     map_legend = page.locator("#legend")
     before_map = map_legend.inner_text()
     polygons = page.locator(".leaflet-province-campaign-pane path")
@@ -397,9 +498,6 @@ def check_province_targeting(page):
     assert before_colors[0] != before_colors[1]
 
     band.select_option("4")
-    expect(provinces).to_have_text(before, use_inner_text=True)
-    expect(map_legend).to_have_text(before_map, use_inner_text=True)
-    apply.click()
     expect(provinces.first.locator("th")).to_contain_text("Guayas")
     expect(provinces.first).to_contain_text("89.241")
     expect(provinces.last).to_contain_text("3.074")
@@ -439,8 +537,6 @@ def check_province_targeting(page):
     first_five = names.all_inner_texts()
     province_totals = provinces.all_inner_texts()
     limit.select_option("10")
-    expect(names).to_have_text(first_five)
-    apply.click()
     expect(names).to_have_count(10)
     expect(page.locator("#parish-income-status")).to_contain_text("10 parroquias")
     expect(page.locator("#parish-income-map .parish-income-number")).to_have_count(10)
@@ -449,8 +545,7 @@ def check_province_targeting(page):
 
     school.fill("10")
     hospital.fill("70")
-    expect(names.first).to_contain_text("García Moreno")
-    apply.click()
+    hospital.press("Tab")  # Commit the last numeric edit.
     expect(names.first).to_contain_text("Urdaneta")
     expect(page.locator("#parish-income-list button").first).to_contain_text("6,8 / 100")
     expect(band).to_have_value("4")
@@ -757,7 +852,12 @@ def run(url, executable):
             assert not errors, errors
             page.context.close()
             page = open_atlas([], width, touch)
+            check_marketing_sectors(page)
+            assert not errors, errors
+            page.context.close()
+            page = open_atlas([], width, touch)
             check_province_targeting(page)
+            check_marketing_subdivisions(page, base)
             assert not errors, errors
             page.context.close()
             page = open_atlas([VELIN_GUIDE, {

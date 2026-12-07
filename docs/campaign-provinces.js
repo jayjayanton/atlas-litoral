@@ -49,14 +49,14 @@ export function compareCampaignProvinces({parishes, households, provinces, band,
     .filter(code => /^\d{6}$/.test(code)))];
   const rows = region.map(([code, name]) => {
     const codes = official.filter(parish => parish.startsWith(code));
-    const income = provinceIncome(codes, households, provinces?.[code], band);
-    const suitability = provinceSuitability(codes, scores);
+    const income = provinceIncome(codes, households, provinces?.[code], method==='suitability'?null:band);
+    const suitability = provinceSuitability(codes, method==='income'?null:scores);
     const {share} = income, {score} = suitability;
-    const priority = method==='buyer' ? (share==null?null:100*share) :
+    const priority = method==='suitability' ? score : method==='income' ? income.estimatedHouseholds : method==='buyer' ? (share==null?null:100*share) :
       score == null || (band != null && share == null) ? null : score * (band == null ? 1 : share);
     const difference = method === 'similar' && score != null && Number.isFinite(referenceScore) ? score - referenceScore : null;
-    const matchesIncome = band == null || (share != null && share > 0 && share >= minShare);
-    let matchesMethod = method==='buyer' ? share!=null : score!=null;
+    const matchesIncome = method==='suitability' || band == null || (share != null && share > 0 && share >= minShare);
+    let matchesMethod = ['income','buyer'].includes(method) ? share!=null : score!=null;
     if (method === 'nearby') matchesMethod = share != null;
     if (method === 'similar') matchesMethod = difference != null;
     if (method === 'minimum') matchesMethod = score != null && score >= minScore;

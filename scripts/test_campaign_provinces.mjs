@@ -102,3 +102,12 @@ test('financing-only province comparison ranks the income-qualified share, with 
   assert.deepEqual(codes(combined),['09','24']);
   assert.ok(combined.every(row=>row.priority===row.score*row.share));
 });
+
+test('manual income counts and pure service scores use their own units and coverage',()=>{
+  const income=fixture({method:'income',scores:null});
+  assert.deepEqual(income.map(r=>[r.code,r.priority]),[['09',8],['24',6]]);
+  assert.ok(income.every(r=>r.matchesFilters && r.score===null));
+  const suitability=fixture({method:'suitability',scores:measured,references:{}});
+  assert.deepEqual(suitability.map(r=>[r.code,r.priority]),[['24',35],['09',25]]);
+  assert.ok(suitability.every(r=>r.matchesFilters && r.share===null));
+});

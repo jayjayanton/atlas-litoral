@@ -1,5 +1,6 @@
 import {distanceKm} from './model.js';
 import {estimatedShare} from './income-map.js';
+import {scoreSubdivisions} from './subdivision-suitability.js';
 
 function comparisonSectors(shortlist, candidates) {
   const available = new Set(candidates);
@@ -30,26 +31,44 @@ export function sectorIncome(code, households, income) {
   return {eligible, estimated:share*eligible, share};
 }
 
-export function rankSectors(sectors, project, radiusKm, order, limit, ageIndex = null, households = null, income = null) {
+export function rankSectors(sectors, project, radiusKm, order, limit, ageIndex = null, households = null, income = null, scoring = null) {
   const rows = [];
   for (const [code, lat, lon, residents, ages] of sectors) {
     const distance = distanceKm(project.lat, project.lon, [lon, lat]);
     if (distance > radiusKm) continue;
     const count = ageIndex === null ? residents : ages[ageIndex];
-    rows.push({code, lat, lon, residents, count, distance, income:sectorIncome(code,households,income)});
+    rows.push({code, lat, lon, residents, count, distance, income:sectorIncome(code,households,income),
+      score:null, priority:null});
   }
 
-  rows.sort((a, b) => {
-    if (order === 'income') {
-      const delta = (b.income?.estimated ?? -1) - (a.income?.estimated ?? -1);
-      if (delta) return delta;
+  if ((order === 'suitability' || order === 'combined') && scoring?.scenario && scoring.grid) {
+    // Sample the local grid at each census sector's published interior point.
+    const samples = scoreSubdivisions(rows.map(position => ({position})), scoring.scenario, scoring.grid);
+    for (const [i, row] of rows.entries()) {
+      row.score = samples[i].score;
+      if (order === 'combined' && Number.isFinite(row.score) && row.income?.estimated > 0) {
+        row.priority = row.score * row.income.share;
+      }
     }
-    if (order === 'population' && a.residents !== b.residents) return b.residents - a.residents;
-    if (order === 'cohort' && a.count !== b.count) return b.count - a.count;
-    return a.distance - b.distance || a.code.localeCompare(b.code);
-  });
+  }
 
-  const shortlist = (order === 'income' ? rows.filter(row => row.income?.estimated > 0) : rows).slice(0, limit);
+  function rankValue(row) {
+    switch (order) {
+      case 'suitability': return row.score;
+      case 'income': return row.income?.estimated > 0 ? row.income.estimated : null;
+      case 'combined': return row.priority;
+      case 'population': return row.residents;
+      case 'cohort': return row.count;
+      default: return -row.distance;
+    }
+  }
+  // Keep all in-radius sectors for radius totals and potential comparison areas.
+  // Eligible rows sort first, including a measured suitability score of zero.
+  rows.sort((a, b) => (rankValue(b) ?? -Infinity) - (rankValue(a) ?? -Infinity)
+    || a.distance - b.distance || a.code.localeCompare(b.code));
+
+  const size = Math.max(1, Math.min(10, Math.trunc(Number(limit)) || 1));
+  const shortlist = rows.filter(row => Number.isFinite(rankValue(row))).slice(0, size);
   const total = rows.reduce((sum, row) => sum + row.residents, 0);
   const pilot = shortlist.reduce((sum, row) => sum + row.residents, 0);
   const group = rows.reduce((sum, row) => sum + row.count, 0);

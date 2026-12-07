@@ -62,10 +62,10 @@ export function subdivisionRowsFromZones({blocks,zones,parent,level='zone',zone=
   for(const candidate of candidates) {
     const base=sum(candidate.homes);
     if(base<minHouseholds)continue;
-    const share=band==null?1:refs?estimatedShare(candidate.homes,refs,band):null;
-    if(share===null||!Number.isFinite(share)||share<0||share>1)continue;
+    const share=band!=null&&refs?estimatedShare(candidate.homes,refs,band):null;
+    if(band!=null&&(!Number.isFinite(share)||share<0||share>1))continue;
     const km=hasPoint(point)?distanceKm(point.lat,point.lon,[candidate.position.lon,candidate.position.lat]):null;
-    out.push({...candidate,share,eligibleHouseholds:base,estimatedHouseholds:base*share,
+    out.push({...candidate,share,eligibleHouseholds:base,estimatedHouseholds:share==null?null:base*share,
       distanceKm:km,canton:String(parent).startsWith('gye-')?'0901':String(parent).slice(0,4)});
   }
   return {rows:out,covered:out.length,discarded:candidates.length-out.length,eligible,rawSectors:raw.length};
@@ -73,23 +73,30 @@ export function subdivisionRowsFromZones({blocks,zones,parent,level='zone',zone=
 
 export function rankSubdivisions(rows,{method='buyer',limit=5,minShare=0,minScore=0,
    order='households',referenceScore=null}={}) {
-  const scored=!['buyer','nearby'].includes(method);
-  const candidates=rows.filter(row=>row.share>=minShare&&(!scored||Number.isFinite(row.score))&&
-    (method!=='minimum'||row.score>=minScore)).map(row=>{
-      const priority=method==='buyer'?100*row.share:scored?row.score*row.share:null;
-      return {...row,priority,
-        difference:method==='similar'&&Number.isFinite(referenceScore)?row.score-referenceScore:null};
-    });
+  const scored=!['income','buyer','nearby'].includes(method);
+  const candidates=[];
+  for(const row of rows) {
+    if(scored && !Number.isFinite(row.score))continue;
+    const useIncome=method!=='suitability' && row.share!=null;
+    if(useIncome && (row.share<=0 || row.share<minShare))continue;
+    if(!useIncome && ['income','buyer','buyer-suitability'].includes(method))continue;
+    if(method==='minimum' && row.score<minScore)continue;
+    let priority=row.score;
+    if(method==='income')priority=row.estimatedHouseholds;
+    else if(method==='buyer')priority=order==='households'?row.estimatedHouseholds:100*row.share;
+    else if(method==='buyer-suitability' && order==='households')priority=row.estimatedHouseholds*row.score/100;
+    else if(scored && useIncome)priority=row.score*row.share;
+    const difference=method==='similar'&&Number.isFinite(referenceScore)?row.score-referenceScore:null;
+    candidates.push({...row,priority,difference});
+  }
   function sort(a,b) {
     if(method==='nearby')return (a.distanceKm??Infinity)-(b.distanceKm??Infinity);
     if(method==='similar')return Math.abs(a.difference??Infinity)-Math.abs(b.difference??Infinity);
-    if(order==='households')return (b.estimatedHouseholds*(scored?(b.score/100):1))-
-                                (a.estimatedHouseholds*(scored?(a.score/100):1));
-    return (b.priority??-Infinity)-(a.priority??-Infinity);
+    return b.priority-a.priority;
   }
   candidates.sort((a,b)=>sort(a,b)||a.code.localeCompare(b.code,'es'));
-  return {rows:candidates.slice(0,limit===10?10:5),matchedCount:candidates.length,
-    candidates};
+  const size=Number.isInteger(limit) && limit>=1 && limit<=10 ? limit : 5;
+  return {rows:candidates.slice(0,size),matchedCount:candidates.length,candidates};
 }
 
 // Decoded Leaflet polygon coordinates are [lat,lon] and may have nested rings.

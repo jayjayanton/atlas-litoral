@@ -14,9 +14,16 @@ const palette = ['#f0edf7','#d4c6e5','#b09acb','#8465a4','#583876'];
 const missingColor = '#b8bcbf';
 
 export function estimatedShare(homes, refs, band) {
-  const total = homes.reduce((a,b)=>a+b, 0);
-  if (!total) return null;
-  return homes.reduce((sum,count,i)=>sum+count*refs[i].shares[band], 0) / total;
+  let total=0, estimated=0;
+  for(const [i,count] of homes.entries()) {
+    if(!Number.isSafeInteger(count)||count<0)return null;
+    if(count===0)continue;
+    const probability=refs?.[i]?.shares?.[band];
+    if(!Number.isFinite(probability)||probability<0||probability>1)return null;
+    total+=count;
+    estimated+=count*probability;
+  }
+  return total ? estimated/total : null;
 }
 
 export function shareColor(share, band) {

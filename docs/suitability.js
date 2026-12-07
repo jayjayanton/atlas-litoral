@@ -68,7 +68,7 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
   const col = Object.fromEntries(scale.columns.map((key,i) => [key,i]));
   const scopeSelect = $('suit-scope'), radiusSelect = $('suit-radius'), limitInput = $('suit-road-limit');
   const zone = $('suit-area'), preset = $('suit-preset');
-  const comparisonPreset = $('parish-suit-preset');
+  const comparisonPreset = $('parish-suit-preset'), campaignPreset = $('campaign-suit-preset');
   const comparisonRadius = $('parish-suit-radius'), comparisonScope = $('parish-suit-scope');
   const comparisonLimit = $('parish-suit-road-limit');
   // Keep mixed weighted presets distinct from single-criterion comparisons.
@@ -77,12 +77,12 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
   const customOption = preset.querySelector('option[value="custom"]');
   preset.add(new Option('Solo escuelas (100 %)', 'onlySchool'), customOption);
   preset.add(new Option('Solo hospitales (100 %)', 'onlyHospital'), customOption);
-  for (const [control,original] of [[comparisonPreset,preset],[comparisonRadius,radiusSelect],[comparisonScope,scopeSelect]]) {
+  for (const [control,original] of [[comparisonPreset,preset],[campaignPreset,preset],[comparisonRadius,radiusSelect],[comparisonScope,scopeSelect]]) {
     control.replaceChildren(...Array.from(original.options, option => option.cloneNode(true)));
   }
-  comparisonPreset.disabled = false;
+  comparisonPreset.disabled = campaignPreset.disabled = false;
   const url = new URL(window.location.href);
-  const linked = url.hash==='#ingresos-parroquiales' && ['prioridad','puntaje','similares'].includes(url.searchParams.get('comparar'))
+  const linked = url.hash==='#ingresos-parroquiales' && ['prioridad','puntaje','similares','aptitud','finanzasAptitud'].includes(url.searchParams.get('comparar'))
     ? scenarioFromQuery(url.searchParams) : null;
   const store = linked || readScenario();
   const weights = [...store.weights];
@@ -114,7 +114,7 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
       field:$(prefix+'-w-'+i), share:$(prefix+'-share-'+i)
     }));
   }
-  const weightControls = ['suit','site'].map(makeWeightControls);
+  const weightControls = ['suit','site','campaign'].map(makeWeightControls);
   const comparisonControls = makeWeightControls('parish-suit');
   const comparisonLastPositive = [...lastPositive];
   let currentScenario, comparisonEdited = false;
@@ -214,7 +214,7 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
     currentScenario = scenarioFor(weights,radius,scope,roadLimit);
     valid = currentScenario.valid;
     for (const controls of weightControls) showShares(controls,currentScenario,shares);
-    preset.value = currentScenario.preset;
+    preset.value = campaignPreset.value = currentScenario.preset;
     if (!comparisonEdited || sameSettings(readDraft(),currentScenario)) syncDraft();
     onScenarioChange?.(currentScenario,comparisonEditor);
     $('suit-message').textContent = $('site-weight-message').textContent = currentScenario.message;
@@ -398,9 +398,17 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
     field.oninput = () => { changeWeight(i,field.valueAsNumber,field); update(); };
     toggle.onchange = () => { changeWeight(i,toggle.checked ? lastPositive[i] : 0); update(); };
   }));
-  preset.onchange = () => {
-    const values = presets[preset.value];
-    if (!values) return;
+  preset.onchange = campaignPreset.onchange = event => {
+    const control = event.currentTarget;
+    const values = presets[control.value];
+    if (!values) {
+      if (control === campaignPreset) {
+        $('campaign-adjust-weights').open = true;
+        $('campaign-w-0').focus();
+        control.value = currentScenario.preset;
+      }
+      return;
+    }
     values.forEach((value,i) => changeWeight(i,value));
     update();
   };

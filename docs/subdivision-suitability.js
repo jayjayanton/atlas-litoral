@@ -1,6 +1,19 @@
 import {buildDensityGrid,suitabilityFactors,weightedSuitability} from './suitability-model.js';
 import {distanceKm} from './model.js';
 import {schoolEligible} from './school-targeting.js';
+import {readCompressedJSON} from './compressed-json.js';
+
+let localGridRequest;
+export function loadLocalGrid() {
+  if (!localGridRequest) {
+    const files = ['grid.json', 'density.json', 'amenity-distances.json.gz'];
+    localGridRequest = Promise.all(files.map(name => readCompressedJSON('./data/infra/' + name)))
+      .then(([grid, density, amenities]) => buildLocalGrid(grid, density, amenities))
+      .catch(error => { localGridRequest = null; throw error; });
+  }
+  return localGridRequest;
+}
+
 
 // The atlas' 500 m suitability observations are coarser than many census
 // sectors. Treat a nearby cell (<= 850 m) as a PROXY, never as a precise

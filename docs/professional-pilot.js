@@ -28,7 +28,7 @@ export function rankProfessionalZones(source,incomeZones,{group='professionalHou
   }
   found.sort((a,b)=>order==='share'?b.observedShare-a.observedShare||b.observedCount-a.observedCount:
     b.observedCount-a.observedCount||b.observedShare-a.observedShare);
-  return {rows:found.slice(0,limit===10?10:5),all:found,
+  return {rows:found.slice(0,Number.isInteger(limit) && limit>=1 && limit<=10 ? limit : 5),all:found,
     matchedCount:found.length,suppressedCount:suppressed.length,reason:null};
 }
 export function professionalPilotStats(source) {

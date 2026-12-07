@@ -244,3 +244,17 @@ test('mortgage-income ranking can run with no reference point and is independent
   assert.equal(combined.rows[0].priority,6);
   assert.equal(queryCampaignParishes({...base,method:'nearby'}).rows.length,0);
 });
+
+test('manual income, suitability and combined parish objectives use independent inputs',()=>{
+  const parishes=[parish('090150',0),parish('090151',.1),parish('090152',.2)];
+  const households={'090150':[1000,0,0,0], '090151':[0,50,0,0], '090152':[0,0,40,0]};
+  const scores=new Map(parishes.map(({properties:{code}},i)=>[code,{score:[100,90,40][i]}]));
+  const base={parishes,households,provinces:refs,scores,band:0,limit:1};
+  const top=(method,extra)=>queryCampaignParishes({...base,method,...extra}).rows[0];
+  assert.equal(top('suitability',{provinces:null}).code,'090150');
+  assert.equal(top('income',{scores:null}).code,'090152');
+  assert.equal(top('income',{band:1}).code,'090150');
+  assert.equal(top('target').priority,40*.8);
+  assert.equal(top('target').code,'090152');
+  assert.equal(top('income',{provinces:{'09':[{shares:[.1]},null]}}).estimatedHouseholds,100);
+});

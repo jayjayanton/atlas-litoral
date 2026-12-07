@@ -80,3 +80,31 @@ test('subdivision suitability uses near grid samples, never fabricates unavailab
   assert.equal(combined.rows[0].code,'090150001');
   assert.ok(combined.rows.every(r=>r.validCells>0));
 });
+
+test('zone and sector audiences sort by the metric displayed for the campaign objective',()=>{
+  for(const level of ['zone','sector']) {
+    const areas=query(level).rows;
+    const rows=areas.map((r,i)=>({...r,score:i?60:50}));
+    const ranked=(method,more={})=>rankSubdivisions(rows,{method,limit:1,...more}).rows[0];
+    assert.equal(ranked('suitability').code,rows[1].code);
+    assert.equal(ranked('income').code,[...rows].sort((a,b)=>b.estimatedHouseholds-a.estimatedHouseholds)[0].code);
+    assert.equal(ranked('income').priority,ranked('income').estimatedHouseholds);
+    const combined=ranked('target');
+    assert.equal(combined.priority,combined.score*combined.share);
+    assert.equal(combined.priority,Math.max(...rows.map(r=>r.score*r.share)));
+  }
+  const areas=query('zone',{band:null,provinces:null,minHouseholds:0}).rows;
+  assert.ok(areas.every(r=>r.share===null && r.estimatedHouseholds===null));
+  const rows=areas.map((r,i)=>({...r,score:i?100:0}));
+  assert.deepEqual(rankSubdivisions(rows,{method:'suitability',limit:1}).rows.map(r=>r.code),[areas[1].code]);
+});
+
+test('each shortlist length from one through ten is honored after ranking',()=>{
+  const rows=Array.from({length:12},(_,i)=>({code:String(i),score:i,share:.5,estimatedHouseholds:i+1}));
+  for(let limit=1;limit<=10;limit++){
+    const result=rankSubdivisions(rows,{method:'target',limit});
+    assert.equal(result.rows.length,limit);
+    assert.equal(result.matchedCount,12);
+    assert.equal(result.rows[0].score,11);
+  }
+});
