@@ -33,7 +33,7 @@ const campaignObjectives = {
 const autoBuyer = method => ['buyer','buyer-suitability'].includes(method);
 const usesPriority = query => ['target','minimum','buyer','buyer-suitability'].includes(query.method) && query.band!=='';
 const cellsText = row => (row.validCells===row.cells ? integer.format(row.validCells) : integer.format(row.validCells)+' de '+integer.format(row.cells))+(row.cells===1?' celda de 500 m':' celdas de 500 m');
-const titleCase = text => text.toLocaleLowerCase('es')
+export const titleCase = text => text.toLocaleLowerCase('es')
   .replace(/(^|[\s(])\p{L}/gu, initial => initial.toLocaleUpperCase('es'))
   .replace(/\b(De|Del|Y)\b/g, word=>word.toLowerCase());
 const distanceLabel = km => km===0 ? 'Contiene el punto · 0 km' : (km<.1 ? 'A menos de 0,1' : 'A '+distance.format(km))+' km del límite';
@@ -164,8 +164,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   // The official six-digit INEC parish is the parent of every census zone.
   // The municipal urban polygons of Guayaquil are optional overlays whose
   // constituent sectors are assigned using their census interior point.
-  let municipalTask=null;
+  let municipalTask=null, zoneOptionsParent, parentOptionsReady=false;
   function refreshParentOptions(){
+    parentOptionsReady=true;
     const old=parentSelect.value;
     const areas=[...(parishes||[]),...(urbanSubdivisionParishes||[])];
     const eligible=areas.filter(f=>zoneCodesFor(f.properties.code,sectorIndex).length>0)
@@ -188,6 +189,8 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     return municipalTask;
   }
   function refreshZoneOptions(preserve=true){
+    if(preserve && zoneOptionsParent===parentSelect.value)return;
+    zoneOptionsParent=parentSelect.value;
     const codes=zoneCodesFor(parentSelect.value,sectorIndex);
     const previous=preserve?zoneSelect.value:'';
     const desired=new URLSearchParams(location.search).get('zonaDesglose');
@@ -218,6 +221,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       'La aptitud de servicios proviene de una malla de 500 m cercana, no de la misma resolución que los límites censales. '+
       'Si se activa el presupuesto escolar, su indicador se normaliza solo dentro del conjunto de subdivisiones elegido: no compares el puntaje de sectores de distintas zonas como una escala absoluta.';
     if(fine){
+      if(!parentOptionsReady)refreshParentOptions();
       loadMunicipalOptions();
       if(!parentChosen){
         const point=pointFor(method.value,linkedPoint);
@@ -236,8 +240,6 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
       ' dentro de '+(parentSelect.selectedOptions[0]?.textContent||'la parroquia seleccionada'):
       'Mapa de las parroquias y del punto de campaña');
   }
-  refreshParentOptions();
-
   const professionPilot=initProfessionalPilot({load});
   function pointFor(query, shared) {
     return query!=='nearby' && shared!==undefined ? shared : campaignPoint;
@@ -258,7 +260,10 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     $('parish-score-settings').hidden=!scored;
     const pureSuitability=method.value==='suitability';
     $('parish-manual-income-field').hidden=fromMortgage || pureSuitability;
-    $('parish-objective-hint').textContent=campaignObjectives[method.value]||'Elige los criterios y pulsa Calcular comparación.';
+    const automatic=Object.hasOwn(campaignObjectives,method.value);
+    $('parish-apply').textContent=automatic?'Ver resultados':'Calcular comparación';
+    $('parish-objective-hint').textContent=campaignObjectives[method.value]||'Pulsa Calcular comparación después de ajustar los filtros.';
+    $('parish-income-origin').hidden=automatic && !point?.linked;
     const mortgageState=buyer.readDraft(),floor=suggestedIncomeFloor(mortgageState.quote);
     $('parish-buyer-income-info').hidden=!fromMortgage;
     $('parish-income-model-field').hidden=!(fromMortgage&&subdivisionLevel.value==='zone'&&parentSelect.value==='090150');
@@ -518,7 +523,7 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
 
   function pendingChanges(message) {
     dirty=true;share.disabled=true;
-    pending.textContent=message||'Cambios sin aplicar. Pulsa Calcular comparación.';
+    pending.textContent=message||'Cambios sin aplicar. Pulsa '+$('parish-apply').textContent+'.';
   }
   function clearPending() {dirty=false;pending.textContent='';}
   function clearResult() {
@@ -795,7 +800,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
         status.textContent='';
       }
       pendingChanges(message);
-      form.querySelector('[aria-invalid="true"]')?.focus();
+      const invalid=form.querySelector('[aria-invalid="true"]');
+      if(invalid?.closest('#parish-extra-controls'))$('parish-extra-controls').open=true;
+      invalid?.focus();
       return;
     }
     if(scored && commitScore && scoreControls && query.scenario?.valid) {
@@ -806,9 +813,21 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     clearPending();applied=query;calculate(query);
   }
 
-  form.addEventListener('submit',event=>{event.preventDefault();applyDraft(true);});
+  function jumpTo(control) {
+    control.focus({preventScroll:true});
+    control.scrollIntoView({block:'start'});
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(dirty || !applied || !Object.hasOwn(campaignObjectives,method.value))applyDraft(true);
+    if(!dirty)jumpTo($('parish-result-start'));
+  });
+  $('parish-edit-criteria').onclick=()=>jumpTo(subdivisionLevel);
+  $('parish-view-map').onclick=()=>jumpTo($('parish-income-map'));
+  $('parish-view-list').onclick=()=>jumpTo(list);
   function edited(event) {
     const target=event.target;
+    if(target===method && !Object.hasOwn(campaignObjectives,method.value))$('parish-extra-controls').open=true;
     if(target===group){choiceMade=true;preferredSource='';source.value='';}
     if(target===parentSelect){parentChosen=true;refreshZoneOptions(false);}
     if(target===resultLimit)resultLimitChosen=true;
@@ -842,7 +861,10 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
   const hasLinkedQuery=location.hash==='#'+panel.id && Object.hasOwn(searchModes,queryParams.get('comparar'));
   if(hasLinkedQuery) {
     method.value=searchModes[queryParams.get('comparar')];
-    if(['zone','sector'].includes(queryParams.get('nivelDesglose')))subdivisionLevel.value=queryParams.get('nivelDesglose');
+    if(['zone','sector'].includes(queryParams.get('nivelDesglose'))){
+      subdivisionLevel.value=queryParams.get('nivelDesglose');
+      refreshParentOptions();
+    }
     const selectedParent=queryParams.get('parroquiaDesglose');
     if(selectedParent&&[...parentSelect.options].some(o=>o.value===selectedParent)){
       parentSelect.value=selectedParent;parentChosen=true;
@@ -878,6 +900,9 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
     } else if(/^[0-4]$/.test(queryParams.get('tramo')))band.value=queryParams.get('tramo');
     if(queryParams.has('porcentaje'))minimum.value=queryParams.get('porcentaje');
     if(method.value==='target' && band.value==='')method.value='suitability';
+    if(!Object.hasOwn(campaignObjectives,method.value) || Number(minimum.value)>0 ||
+      (subdivisionLevel.value!=='parish' && method.value!=='suitability' && subdivisionMin.value!=='30') ||
+      queryParams.get('escuelasTarifa')==='1')$('parish-extra-controls').open=true;
   }
   function openFromLink(){if(location.hash==='#'+panel.id)panel.open=true;}
   window.addEventListener('hashchange',openFromLink);openFromLink();

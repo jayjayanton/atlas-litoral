@@ -40,6 +40,24 @@ export function nearestLocalCell(pos,data,maxKm=.85) {
   }
   return closest;
 }
+// A changed scenario reuses each census point's cell, including a missing match.
+// Scores and budget-dependent school counts still use the current inputs.
+const censusCellsByGrid=new WeakMap();
+function cellAtCensusPoint(point,grid) {
+  if(!Number.isFinite(point?.lat)||!Number.isFinite(point?.lon))return null;
+  let cells=censusCellsByGrid.get(grid);
+  if(!cells) {
+    cells=new Map();
+    censusCellsByGrid.set(grid,cells);
+  }
+  const coordinate=point.lat+','+point.lon;
+  let cell=cells.get(coordinate);
+  if(cell===undefined) {
+    cell=nearestLocalCell(point,grid);
+    cells.set(coordinate,cell);
+  }
+  return cell;
+}
 function countAffordable(point,sites,options) {
   const radius=options.radius,latSpan=radius/110;
   let count=0;
@@ -61,7 +79,7 @@ export function scoreSubdivisions(rows,scenario,data,schoolBudget=null) {
   const samples=rows.map(row=>{
     const points=row.points?.length?row.points:[row.position];
     return points.map(p=>{
-      const cell=nearestLocalCell(p,data);
+      const cell=cellAtCensusPoint(p,data);
       return {p,cell,affordable:selected?countAffordable(p,eligible,{radius:scenario.radius}):null};
     });
   });

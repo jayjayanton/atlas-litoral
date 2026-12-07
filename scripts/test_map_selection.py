@@ -34,6 +34,16 @@ AREA_PROJECTS = [
 VELIN_GUIDE = {"id": "guide", "name": "Punto norte", "lat": -2.17562, "lon": -79.98014}
 
 
+def open_disclosure(page, selector):
+    panel = page.locator(selector)
+    if not panel.evaluate("element => element.open"):
+        panel.locator(":scope > summary").click()
+
+
+def campaign_objective(page, value):
+    return page.locator(f'#campaign-rank input[name="campaign-objective"][value="{value}"]')
+
+
 def tap_between_projects(page, touch):
     # Target one real map point at any zoom, without dispatching Leaflet events.
     page.locator("#selection-fit").click()
@@ -184,9 +194,11 @@ def check_sector_scope(page, base, touch):
     expect(page.locator(".leaflet-neighbor-sectors-pane canvas")).to_be_visible()
     expect_sector("090150224002", "375", "116")
     page.locator("#legend").get_by_role("button", name="Usar en campaña").click()
-    expect(page.locator("#campaign-mode")).to_have_value("sector")
+    expect(page.locator("#campaign-specific")).to_be_visible()
     expect(page.locator("#campaign-code")).to_have_value("090150224002")
     expect(page.locator("#campaign-pop")).to_have_text("375")
+    page.locator("#campaign-back").click()
+    expect(page.locator("#campaign-specific")).to_be_hidden()
     toggle.uncheck()
     expect(neighbors).to_have_count(0)
 
@@ -212,10 +224,7 @@ def check_sector_scope(page, base, touch):
     expect(toggle).to_be_hidden()
 
     # Starting another campaign pick from the zone opens a fresh sector selection.
-    settings = page.locator("#campaign-settings-panel")
-    if not settings.evaluate("panel => panel.open"):
-        settings.locator("summary").click()
-    page.locator("#campaign-mode").select_option("sector")
+    page.locator("#campaign-find-sector").click()
     page.locator("#campaign-pick").click()
     expect(page.locator("#map-view")).to_have_value("sectors")
     expect(page.locator("#legend-title")).to_have_text("Selecciona un sector censal")
@@ -232,17 +241,19 @@ def check_sector_scope(page, base, touch):
 
 
 def check_marketing_sectors(page):
-    page.locator("#building-select").select_option("velin-tower")
-    page.locator("#plan-selected-project").click()
-    config = page.locator("#campaign-settings-panel")
-    if not config.evaluate("panel => panel.open"):
-        config.locator("summary").first.click()
-    method = page.locator("#campaign-rank")
+    # A first-time visitor can start from the home page with the example project.
+    page.locator('.litoral-hero-actions a[href="#campana"]').click()
+    expect(page.locator("#campaign-building")).to_have_value("velin-tower")
     preset = page.locator("#campaign-suit-preset")
     band = page.locator("#campaign-income-select")
     limit = page.locator("#campaign-limit")
     codes = page.locator("#campaign-rows tr td:first-child small")
-    expect(method).to_have_value("suitability")
+    suitability = campaign_objective(page, "suitability")
+    income = campaign_objective(page, "income")
+    combined_method = campaign_objective(page, "combined")
+    expect(suitability).to_be_checked()
+    expect(income).to_be_visible()
+    expect(combined_method).to_be_visible()
     expect(limit).to_have_value("10")
     choices = limit.locator("option").evaluate_all("options => options.map(option => Number(option.value))")
     assert choices == list(range(1, 11))
@@ -269,7 +280,11 @@ def check_marketing_sectors(page):
     hospitals = applied_codes(10)
     assert set(hospitals) != set(schools)
 
-    method.select_option("income")
+    suitability.focus()
+    suitability.press("ArrowRight")
+    expect(income).to_be_checked()
+    expect(preset).to_be_hidden()
+    expect(band).to_be_visible()
     band.select_option("0")
     expect(codes.nth(2)).to_have_text("090150534001")
     low = applied_codes(10)
@@ -278,11 +293,31 @@ def check_marketing_sectors(page):
     high = applied_codes(10)
     assert set(low) != set(high)
 
-    method.select_option("combined")
+    combined_method.check()
+    expect(preset).to_be_visible()
     expect(codes.first).to_have_text("090150299001")
     combined = applied_codes(10)
     assert set(combined) != set(high)
     assert set(combined) != set(hospitals)
+    page.locator("#campaign-view-results").click()
+    expect(page.locator("#campaign-result-title")).to_be_focused()
+    metric = page.locator("#campaign-rows tr").first.locator("td:nth-child(2) strong")
+    expect(metric).to_be_visible()
+    assert metric.evaluate("el => el.getBoundingClientRect().right <= window.innerWidth")
+    extra_sectors = page.locator("#campaign-list-toggle")
+    expect(extra_sectors).to_have_attribute("aria-expanded", "false")
+    extra_sectors.click()
+    expect(codes.last).to_be_visible()
+    extra_sectors.click()
+    expect(codes.last).to_be_hidden()
+    # Reusing the same map link reopens a manually collapsed map.
+    map_jump = page.locator("#campaign-map-jump")
+    map_jump.click()
+    expect(page.locator("#campaign-map-heading")).to_be_focused()
+    map_panel.locator(":scope > summary").click()
+    map_jump.click()
+    expect(page.locator("#campaign-plan-map")).to_be_visible()
+    expect(page.locator("#campaign-map-heading")).to_be_focused()
     with page.expect_download() as exported:
         page.locator("#campaign-export").click()
     with exported.value.path().open(encoding="utf-8-sig", newline="") as data:
@@ -290,8 +325,18 @@ def check_marketing_sectors(page):
     assert [row["codigo_sector"] for row in selected] == combined
     assert all("2.000" in row["ingreso_mensual_del_hogar_usd"] for row in selected)
 
+    open_disclosure(page, "#campaign-location-fields")
     limit.select_option("7")
     expect(codes).to_have_text(combined[:7])
+    assert applied_codes(7) == combined[:7]
+    radius = page.locator("#campaign-radius")
+    radius.fill("0")
+    radius.press("Tab")
+    expect(page.locator("#campaign-results")).to_be_hidden()
+    expect(page.locator("#campaign-export")).to_be_disabled()
+    radius.fill("10")
+    radius.press("Enter")
+    expect(codes.first).to_have_text(combined[0])
     assert applied_codes(7) == combined[:7]
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
@@ -335,6 +380,10 @@ def check_marketing_subdivisions(page, base):
     limit.select_option("3")
     expect(names).to_have_count(3)
     expect(pins).to_have_count(3)
+    page.locator("#parish-apply").click()
+    expect(page.locator("#parish-result-start")).to_be_focused()
+    page.locator("#parish-edit-criteria").click()
+    expect(page.locator("#parish-area-level")).to_be_focused()
     names.first.click()
     expect(page.locator("#parish-income-list button").first).to_have_attribute("aria-pressed", "true")
 
@@ -349,13 +398,12 @@ def check_campaign_parishes(page, base):
     apply = page.locator("#parish-apply")
     pending = page.locator("#parish-pending")
     band = page.locator("#parish-income-band")
-    settings = page.locator("#campaign-settings-panel")
-    if not settings.evaluate("el => el.open"):
-        settings.locator("summary").first.click()
     pilot = page.locator("#campaign-pilot-size")
     homes = page.locator("#campaign-income-estimate")
     # Retain the published population example while the new default uses suitability.
-    page.locator("#campaign-rank").select_option("population")
+    open_disclosure(page, "#campaign-other-methods")
+    campaign_objective(page, "population").check()
+    open_disclosure(page, "#campaign-location-fields")
     page.locator("#campaign-limit").select_option("5")
     expect(pilot).to_have_text("5")
     expect(page.locator("#campaign-pilot-pop")).to_have_text("6.943")
@@ -375,6 +423,7 @@ def check_campaign_parishes(page, base):
     panel.locator("summary").first.click()
     expect(buttons.first).to_contain_text("34,3")
     expect(homes).to_contain_text("699")
+    open_disclosure(page, "#parish-extra-controls")
     page.locator("#parish-income-min").press("Enter")
     expect(homes).to_contain_text("265")
     expect(page.locator("#parish-applied-filters")).to_contain_text("$1.500")
@@ -416,7 +465,7 @@ def check_campaign_parishes(page, base):
     expect(page.locator("#campaign-pilot-pop")).to_have_text("6.943")
     sector_rows = page.locator("#campaign-rows tr")
     original = sector_rows.locator("button").all_inner_texts()
-    page.locator("#campaign-rank").select_option("income")
+    campaign_objective(page, "income").check()
     expect(sector_rows.nth(3)).to_contain_text("090150183006")
     assert sector_rows.locator("button").all_inner_texts() != original
     # The exported plan must match the last calculated band while a different
@@ -798,7 +847,7 @@ def run(url, executable):
         browser = playwright.chromium.launch(executable_path=executable)
         errors = []
 
-        def open_atlas(projects, width=1360, touch=False):
+        def open_atlas(projects, width=1360, touch=False, fragment="#explorar"):
             context = browser.new_context(viewport={"width": width, "height": 880}, has_touch=touch)
             context.route("**/*", handle_request)
             seed = json.dumps({"items": projects}, ensure_ascii=False)
@@ -807,7 +856,7 @@ def run(url, executable):
             )
             page = context.new_page()
             page.on("pageerror", lambda error: errors.append(str(error)))
-            page.goto(base + "#explorar", wait_until="domcontentloaded")
+            page.goto(base + fragment, wait_until="domcontentloaded")
             return page
 
         page = open_atlas(PROJECTS)
@@ -834,6 +883,12 @@ def run(url, executable):
         page.locator("#plan-selected-project").click()
         expect(page.locator("#campaign-result-title")).to_contain_text("Proyecto B")
         expect(page.locator("#campaign-export")).to_be_enabled()
+        open_disclosure(page, "#campaign-location-fields")
+        project = page.locator("#campaign-building")
+        project.select_option("test-a")
+        expect(page.locator("#campaign-result-title")).to_contain_text("Proyecto A")
+        project.select_option("test-b")
+        expect(page.locator("#campaign-result-title")).to_contain_text("Proyecto B")
 
         page.locator("#select-one-project").check()
         expect(pins).to_have_count(1)
@@ -851,7 +906,7 @@ def run(url, executable):
             check_subdivisions(page, touch)
             assert not errors, errors
             page.context.close()
-            page = open_atlas([], width, touch)
+            page = open_atlas([], width, touch, fragment="")
             check_marketing_sectors(page)
             assert not errors, errors
             page.context.close()

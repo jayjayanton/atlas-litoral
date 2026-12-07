@@ -80,6 +80,7 @@ export function initSuitability({map,state,changeTheme,selectCanton,scale,loadRe
   for (const [control,original] of [[comparisonPreset,preset],[campaignPreset,preset],[comparisonRadius,radiusSelect],[comparisonScope,scopeSelect]]) {
     control.replaceChildren(...Array.from(original.options, option => option.cloneNode(true)));
   }
+  campaignPreset.querySelector('[value="balanced"]').textContent = 'Escuelas, hospitales y vías';
   comparisonPreset.disabled = campaignPreset.disabled = false;
   const url = new URL(window.location.href);
   const linked = url.hash==='#ingresos-parroquiales' && ['prioridad','puntaje','similares','aptitud','finanzasAptitud'].includes(url.searchParams.get('comparar'))

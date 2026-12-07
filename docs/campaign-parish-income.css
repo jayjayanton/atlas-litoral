@@ -41,6 +41,20 @@
 }
 #parish-income-map .parish-income-number { border:1px solid #765468; border-radius:50%; background:#fff9fa; padding:0 4px; color:#4d2e42; font:700 11px/17px system-ui; box-shadow:none; }
 .parish-query-method { margin-bottom:12px; }
+.parish-geography { margin:14px 0 12px; }
+#parish-extra-controls { margin-top:12px; border-top:1px solid #d9d0c6; }
+#parish-extra-controls > summary { padding:10px 0; font-weight:650; cursor:pointer; }
+.parish-result-heading { display:flex; align-items:baseline; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; }
+.parish-shortlist { min-width:0; }
+.parish-income-panel .parish-mobile-view { display:none; }
+#parish-result-start:focus:not(:focus-visible), #parish-income-list:focus:not(:focus-visible) { outline:0; }
+@media(max-width:600px) {
+  .parish-geography { grid-template-columns:minmax(0,1fr) minmax(92px,.55fr); }
+  .parish-geography label:nth-child(n+3) { grid-column:1/-1; }
+  #parish-income-results:not([hidden]) { grid-template-columns:minmax(0,1fr); }
+  .parish-income-panel .parish-income-figure { order:0; }
+  .parish-income-panel .parish-mobile-view { display:inline-block; min-height:40px; }
+}
 .parish-income-filters label[hidden], .parish-income-figure span[hidden] { display:none; }
 #parish-score-reference:not([hidden]) {
   display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 12px;

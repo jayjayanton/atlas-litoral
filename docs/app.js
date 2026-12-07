@@ -655,7 +655,7 @@ async function main(){
      $('search').value='';$('sort').value='match';table();showAnalysis('comparar',true);
    },
    updatePlanMap:initCampaignMap({cantons:features,context,streets:streetGeo,readZone:sectors?.readZone}),
-   selectBuilding:id=>{const b=selectionChoices.find(item=>item.id===id);if(b){activateBuilding(b);showAnalysis('campana',true);}},
+   selectBuilding:id=>{const b=selectionChoices.find(item=>item.id===id);if(b)activateBuilding(b);},
    pickOnMap:()=>{
      if(!sectors){say('Los límites sectoriales no están disponibles.');return;}
      allThemes.value='sectors';

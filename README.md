@@ -30,7 +30,7 @@ La tabla y el mapa regional se cargan al abrir **Comparar la malla regional**. D
 
 ## Planificar una campaña por territorio
 
-Elige tu proyecto y el radio en el [planificador de campañas](https://jayjayanton.github.io/atlas-litoral/#campana). El ejemplo inicial usa el acceso aproximado de VELIN Tower. Selecciona de uno a diez sectores y elige el objetivo de la campaña.
+Abre el [planificador de campañas](https://jayjayanton.github.io/atlas-litoral/#campana) y elige **Servicios**, **Ingresos** o **Ambos**. El punto inicial es el acceso aproximado de VELIN Tower. En **Proyecto, radio y sectores** puedes cambiar el punto de referencia, el radio y la cantidad de sectores (de uno a diez).
 
 | Objetivo | Cómo se eligen los sectores |
 | --- | --- |
@@ -38,7 +38,7 @@ Elige tu proyecto y el radio en el [planificador de campañas](https://jayjayant
 | Ingreso mensual del hogar | Ordena por el número estimado de hogares en el tramo elegido. |
 | Aptitud e ingreso del hogar | Multiplica el puntaje de aptitud por la proporción estimada de hogares del sector en el tramo. Un sector con 80 puntos y un 20 % en el tramo obtiene 16 puntos de prioridad. |
 
-Cambiar el objetivo, los pesos, el tramo o el máximo de sectores actualiza la lista, el mapa del piloto y el CSV. Aplica los cambios de proyecto o radio con el botón del formulario. Los criterios de cercanía, población y edad siguen disponibles. El radio incluye los sectores cuyo punto interior cae dentro del círculo y cuenta toda su población censada.
+Cambiar el objetivo, los pesos, el tramo o el máximo de sectores actualiza la lista, el mapa del piloto y el CSV. Al elegir un proyecto se actualiza el plan. Para aplicar un radio, termina de editar el campo o pulsa Enter. **Ver sectores** te lleva a los tres primeros, con el indicador que determina su puesto. Desde allí puedes ampliar la lista, abrir el mapa o descargar el CSV. Los criterios de cercanía, población y edad se encuentran en **Otros criterios**. El radio incluye los sectores cuyo punto interior cae dentro del círculo y cuenta toda su población censada.
 
 Por ejemplo, los puntos interiores de 3.532 sectores caen dentro de 10 km del acceso de referencia de VELIN Tower. Sus sectores suman 1.493.878 residentes del Censo 2022. Si eliges los tres más poblados, reúnen 4.910 residentes. Los tres más cercanos reúnen 1.560. Con un grupo de edad activo, los porcentajes se calculan dividiendo el total de residentes del grupo entre la población total de la selección o del radio. El número de hogares compradores, la intención actual de compra y la audiencia disponible para un anuncio requieren datos distintos.
 
