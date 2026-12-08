@@ -215,3 +215,8 @@ GitHub Pages sirve la carpeta `docs/` de la rama `main`. El atlas incluye los da
 Después de editar el CSS, los módulos JavaScript o la imagen de vista regional, ejecuta `python scripts/version_map_assets.py` y publica también el `docs/index.html` actualizado. Así los navegadores cargan las versiones correspondientes a esa página.
 
 El panel de fuentes documenta la procedencia y cobertura de las capas. El [catálogo de infraestructura](docs/data/infra/sources.json) incluye los inventarios de escuelas, hospitales y vías. La red vial contiene datos de [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distribuidos bajo ODbL. Leaflet conserva su [licencia](docs/vendor/LICENSE-Leaflet.txt). Los scripts de la carpeta `scripts/` permiten recalcular los indicadores de accesibilidad y densidad con los insumos correspondientes.
+
+
+## Informes de campaña (PDF)
+
+El plan local y el provincial ofrecen «Generar informe PDF» a partir de la selección efectivamente aplicada, sin recalcular rankings. El PDF de dos páginas incluye el contexto territorial, detalle con polígonos numerados, fondo de calles de OpenStreetMap, indicadores y metodología. Los finalistas provinciales se distinguen en verde. Las capas del atlas y los puntos interiores permanecen cuando faltan teselas o geometrías; el informe declara esta limitación. Se genera en el navegador, sin servidor ni dependencias de PDF. Las páginas se rasterizan para conservar el diseño y no tienen texto seleccionable. Los tres informes históricos originales de VELIN Tower permanecen inmutables en `docs/reports/` y se descargan desde la biblioteca de informes.

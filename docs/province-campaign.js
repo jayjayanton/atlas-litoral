@@ -1,4 +1,5 @@
 import {rankProvinceSuitability, refineProvinceShortlist} from './province-shortlist.js';
+import {createReportControls} from './campaign-report.js';
 import {provinceCampaignCsv} from './province-campaign-output.js';
 import {loadLocalGrid} from './subdivision-suitability.js';
 
@@ -53,7 +54,7 @@ function cachedRead(read) {
   return () => request ??= read().catch(error=>{ request=undefined; throw error; });
 }
 
-export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,download,updateMap}) {
+export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,download,updateMap,reportAssets}) {
   const section=document.getElementById('province-campaign');
   const province=get('province'), refine=get('refine'), metric=get('metric');
   const threshold=get('threshold'), limit=get('count'), toggle=get('show-all');
@@ -62,6 +63,7 @@ export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,d
   const readSectors=cachedRead(()=>Promise.all([loadResidents(),loadLocalGrid()]));
   const readIncome=cachedRead(()=>Promise.all([loadHouseholds(),loadIncomeRanges()]));
   let active=false, scenario, revision=0, ranking, rankingKey, incomeInputs, exportPlan;
+  const report=createReportControls(get('report'),reportAssets);
 
   function showTopRows() {
     const expanded=toggle.getAttribute('aria-expanded')==='true';
@@ -81,6 +83,14 @@ export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,d
     updateMap?.(plan);
     exportPlan=plan;
     exportButton.disabled=false;
+    const finalists=new Set(plan.selected.map(row=>row.code));
+    const audience=plan.metric==='households'?'Hogares con ingreso mensual desde '+money.format(plan.threshold):plan.metric==='residents'?'Total de residentes':null;
+    report.setPlan({
+      title:'Provincia completa · '+plan.provinceName,provinceName:plan.provinceName,provinceCode:plan.provinceCode,
+      criteria:'Sin radio del proyecto. '+status.textContent+(audience?' '+audience+'. '+incomeStatus.textContent:''),
+      scenario:plan.scenario,metricLabel:'Aptitud de servicios'+(audience?' y subselección por '+audience:''),
+      finalCount:plan.selected.length,rows:plan.shortlist.map(row=>({...row,rank:row.suitabilityRank,final:finalists.has(row.code)}))
+    });
   }
 
   function clearBase(message) {
@@ -88,6 +98,7 @@ export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,d
     results.hidden=true;
     exportPlan=null;
     exportButton.disabled=true;
+    report.setPlan(null);
     updateMap?.(null);
   }
 
@@ -142,6 +153,7 @@ export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,d
     }
     exportPlan=null;
     exportButton.disabled=true;
+    report.setPlan(null);
     if (invalid) {
       displayTop(basePlan);
       updateMap?.(basePlan);
@@ -192,7 +204,7 @@ export function initProvinceCampaign({loadResidents,loadHouseholds,localityFor,d
       active=on;
       section.hidden=!on;
       if (on) calculate();
-      else { revision++; exportPlan=null; exportButton.disabled=true; updateMap?.(null); }
+      else { revision++; exportPlan=null; exportButton.disabled=true; report.setPlan(null); updateMap?.(null); }
     },
     setScenario(next) {
       if (JSON.stringify(next)===JSON.stringify(scenario)) return;

@@ -638,6 +638,7 @@ async function main(){
  };
  $('parish-select').onchange=()=>territory.parentParish($('parish-select').value);
  if(campaignTools)campaign=campaignTools.initCampaign({cantons:features,parishes:parishCatalog?.features,sectorIndex,
+   reportAssets:{cantons:features,context,streets:streetGeo,readZone:sectors?.readZone},
    state:()=>({project,buildings:selectionChoices,selectionStarted:selection.started,sample:requests,localities:parishes?.urbanFeatures(),matches:hasDemand()?matches:null}),
    localityFor:row=>{
      const parishCode=row.code.slice(0,6);

@@ -18,6 +18,7 @@ export function initCampaignMap({cantons, context, streets, readZone}) {
     L.control.zoom({position:'topright', zoomInTitle:'Acercar', zoomOutTitle:'Alejar'}).addTo(map);
     L.control.attribution({prefix:false}).addTo(map)
       .addAttribution(osmCredit).addAttribution('Límites censales: INEC');
+    L.control.scale({imperial:false}).addTo(map);
     const localPane = map.createPane('campaign-local');
     localPane.style.zIndex = '250';
     localPane.style.pointerEvents = 'none';

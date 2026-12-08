@@ -1,4 +1,5 @@
 import {showAnalysis} from './explorer-ui.js';
+import {createReportControls} from './campaign-report.js';
 import {initProvinceCampaign} from './province-campaign.js';
 import {rankSectors,sectorIncome} from './campaign-model.js';
 import {incomeBandLabels} from './income-map.js';
@@ -64,7 +65,7 @@ function censusLoader(filename) {
   };
 }
 
-export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,pickOnMap,previewRadius,updatePlanMap,updateProvinceMap,matchesForProject,localityFor,showOrigins,download,shareQuery,onProvinceComparison}) {
+export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,pickOnMap,previewRadius,updatePlanMap,updateProvinceMap,matchesForProject,localityFor,showOrigins,download,shareQuery,onProvinceComparison,reportAssets}) {
   const building=$('campaign-building'), radius=$('campaign-radius'), cohort=$('campaign-age');
   const form=$('campaign-params'), objectives=$('campaign-rank');
   const rank=form.elements.namedItem('campaign-objective'), status=$('campaign-status'), limit=$('campaign-limit');
@@ -93,6 +94,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
   const locality=row=>localityFor?.(row) || areaName(row.code);
   const codeLabel=row=>locality(row)+' · Zona '+row.code.slice(6,9)+' · Sector '+row.code.slice(9);
   let data,byCode,loading=false,failed=false,optionsList,lastView,exportPlan;
+  const report=createReportControls($('campaign-report'),reportAssets);
   let hospitals=null,facilitiesReady=false,selectedCode='',mapKey='';
   const initial=new URL(location.href).searchParams;
   if(initial.has('sectorCampana')) {
@@ -109,7 +111,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
       const canton=names.get(row.code.slice(0,4));
       return [...new Set([place,canton].filter(Boolean).map(titleCase))].join(' · ');
     },
-    download,updateMap:updateProvinceMap
+    download,updateMap:updateProvinceMap,reportAssets
   });
   let parishIncome;
   parishIncome=initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuery,onApplyIncome,onProvinceComparison});
@@ -163,7 +165,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     provinceSection.hidden=!active;
     (active?$('province-campaign-score-slot'):localScoreSlot).append(scoreSettings);
     lastView=null;
-    if (active) showScoreSettings(true);
+    if (active) {showScoreSettings(true);report.setPlan(null);}
     provincePlanner.setActive(active);
     if (!active) refresh();
   }
@@ -320,6 +322,7 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     $('campaign-results').hidden=true;
     $('campaign-export').disabled=true;
     exportPlan=null;
+    report.setPlan(null);
     updateGeographies(null,null,null);
   }
 
@@ -575,6 +578,18 @@ export function initCampaign({state,cantons,parishes,sectorIndex,selectBuilding,
     else drawPlan(project,age,ageIndex,project && (matchesForProject?matchesForProject(project):matches));
     $('campaign-results').hidden=!exportPlan;
     $('campaign-export').disabled=!exportPlan;
+    if(exportPlan){
+      const {project,radiusKm,order,plan,rows,scenario,income}=exportPlan;
+      const shortlist=plan?.shortlist||rows;
+      report.setPlan({
+        title:order,project:project?{name:project.name,lat:project.lat,lon:project.lon,price:project.price}:null,
+        radius:radiusKm,criteria:$('campaign-summary').textContent,
+        metricLabel:order,scenario,rows:shortlist.map((row,i)=>({
+          ...row,rank:i+1,locality:titleCase(locality(row).replace(/^Parroquia urbana /i,'')),
+          metricText:plan?rankingMetric(row,age)[0]:null
+        }))
+      });
+    }else report.setPlan(null);
     if (exportPlan && waitingAtStatus) focusResults();
   }
   codeInput.oninput=()=>{
