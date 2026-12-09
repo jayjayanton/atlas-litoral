@@ -543,23 +543,23 @@ export function initCampaignParishIncome({cantons,parishes,sectorIndex,shareQuer
 
   async function calculateSubdivisions({query,point,provinces,bandIndex,rawSchools,rawFees,ticket}) {
     const parent=query.parent,level=query.areaLevel;
-    if(!parent||!zoneCodesFor(parent,sectorIndex).length)
-      throw Error('No hay zonas censales para esta parroquia.');
-    const zones=level==='sector'?[query.zone]:zoneCodesFor(parent,sectorIndex);
-    if(zones.some(z=>!sectorIndex?.zones?.[z]||!z.startsWith(parent.startsWith('gye-')?'090150':parent)))
+    const parentZones=zoneCodesFor(parent,sectorIndex);
+    if(!parent||!parentZones.length)throw Error('No hay zonas censales para esta parroquia.');
+    if(level==='sector'&&!parentZones.includes(query.zone))
       throw Error('La zona censal debe pertenecer a la parroquia.');
-    const filenames=[...new Set(zones.map(z=>sectorIndex.zones[z][0]))];
-    const [payloads,pointsPayload,municipalPayload]=await Promise.all([
-      Promise.all(filenames.map(file=>load('sectors/'+file))),
+    const zones=level==='sector'?[query.zone]:parentZones;
+    const filenames=new Set(zones.map(z=>sectorIndex.zones[z][0]));
+    const [sectorFiles,pointsPayload,municipalPayload]=await Promise.all([
+      Promise.all(Array.from(filenames,async file=>[file,await load('sectors/'+file)])),
       subdivisionPointIndex?null:load('campaign-residents.json.gz'),
       parent.startsWith('gye-')?load('guayaquil-urban.json'):null
     ]);
     if(ticket!==revision)return null;
     if(!subdivisionPointIndex)subdivisionPointIndex=new Map(pointsPayload.sectors.map(([id,lat,lon])=>
       [id,{lat,lon}]));
+    const filesByName=new Map(sectorFiles);
     const blocks={};
-    for(const [i,file] of filenames.entries())for(const z of zones)
-      if(sectorIndex.zones[z][0]===file&&payloads[i][z])blocks[z]=payloads[i][z];
+    for(const z of zones)blocks[z]=filesByName.get(sectorIndex.zones[z][0])[z];
     const municipality=parent.startsWith('gye-')?
       groupMunicipalParishes(municipalPayload.features).find(f=>f.properties.code===parent):null;
     const base=subdivisionRowsFromZones({blocks,zones,parent,level,zone:query.zone,

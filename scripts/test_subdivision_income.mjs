@@ -47,6 +47,14 @@ test('reconstruct zone affordability without duplicating household bases and ran
   assert.deepEqual(concentration.rows.map(r=>r.code),['090150002','090150001']);
   assert.equal(total.matchedCount,2);
 });
+test('zone centers weight sector positions by households and fall back to the published bounds for an empty zone',()=>{
+  const emptyZone='090150002';
+  const emptyBlocks={...blocks,[emptyZone]:[['001',[4,3,2,1,0,0,0,0],shape(.996)]]};
+  const {rows}=query('zone',{blocks:emptyBlocks,band:null,minHouseholds:0});
+  assert.deepEqual(rows.map(row=>row.residentPopulation),[200,10]);
+  assert.deepEqual(rows.map(row=>row.position),[{lat:0,lon:.004*60/160},{lat:0,lon:1}]);
+  assert.deepEqual(rows.map(row=>row.points.length),[2,1]);
+});
 test('sector drilldown uses only the specified zone, excludes undersized sectors and remains anchored to census interior points',()=>{
   const short=query('sector');
   assert.deepEqual(short.rows.map(r=>r.code),['090150001001','090150001002']);
@@ -59,6 +67,8 @@ test('municipal parish filtering follows census interior points and does not all
   const municipality={type:'Feature',properties:{code:'gye-TEST'},geometry:{
     type:'Polygon',coordinates:[[[-.005,-.005],[.002,-.005],[.002,.005],[-.005,.005],[-.005,-.005]]]
   }};
+  assert.throws(()=>query('zone',{parent:'gye-TEST'}), /límite de la parroquia municipal/);
+  assert.throws(()=>query('zone',{parent:'gye-OTHER',municipal:municipality}), /límite de la parroquia municipal/);
   const out=query('zone',{parent:'gye-TEST',municipal:municipality});
   assert.deepEqual(out.rows.map(r=>r.code),['090150001']);
   assert.equal(out.rows[0].eligibleHouseholds,100);

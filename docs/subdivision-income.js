@@ -5,8 +5,6 @@ import {distanceKm,featureAt} from './model.js';
 // Income probabilities still come from the *province*, stratified by age of
 // household representative. These are area-level estimates, not individual pay.
 const sum=values=>values.reduce((a,b)=>a+b,0);
-const combine=(a,b)=>a.map((n,i)=>n+b[i]);
-const blank=()=>[0,0,0,0];
 const hasPoint=p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon);
 const center=(zone,index)=>{
   const [,south,west,north,east]=index.zones[zone];
@@ -18,6 +16,34 @@ export function zoneCodesFor(parent,index) {
   return Object.keys(index?.zones||{}).filter(z=>z.startsWith(prefix)).sort();
 }
 
+function aggregateZones(sectors, parent, index) {
+  const zones = new Map();
+  for (const sector of sectors) {
+    let zone = zones.get(sector.zone);
+    if (!zone) {
+      zone = {code:sector.zone, kind:'Zona censal', name:'Zona '+sector.zone.slice(6),
+        parent, zone:sector.zone, homes:[0,0,0,0], rings:[], points:[],
+        position:{lat:0,lon:0}, residentPopulation:0};
+      zones.set(sector.zone, zone);
+    }
+    const households = sum(sector.homes);
+    sector.homes.forEach((count, i) => { zone.homes[i] += count; });
+    zone.position.lat += sector.position.lat * households;
+    zone.position.lon += sector.position.lon * households;
+    zone.rings.push(sector.rings);
+    zone.points.push(sector.position);
+    zone.residentPopulation += sector.residents;
+  }
+
+  for (const zone of zones.values()) {
+    const households = sum(zone.homes);
+    zone.position = households ? {
+      lat:zone.position.lat / households, lon:zone.position.lon / households
+    } : center(zone.code, index);
+  }
+  return [...zones.values()];
+}
+
 // All municipal Guayaquil child sectors use the official census parent code,
 // but membership in an urban parish is assigned from each sector's published
 // interior point (NOT from the geometry's centroid or from its whole footprint).
@@ -25,6 +51,8 @@ export function subdivisionRowsFromZones({blocks,zones,parent,level='zone',zone=
       innerPoints=new Map(),municipal=null,band=0,provinces,minHouseholds=30,point=null}) {
   if(!['zone','sector'].includes(level)||!zones?.length||!Number.isInteger(minHouseholds)||minHouseholds<0)
     return {rows:[],covered:0,discarded:0,eligible:0};
+  if (String(parent).startsWith('gye-') && municipal?.properties?.code !== parent)
+    throw new Error('Falta el límite de la parroquia municipal seleccionada.');
   const raw=[];
   for(const id of zones){
     if(level==='sector'&&id!==zone)continue;
@@ -44,19 +72,7 @@ export function subdivisionRowsFromZones({blocks,zones,parent,level='zone',zone=
       code:row.code,kind:'Sector censal',name:'Zona '+row.zone.slice(6)+' · Sector '+row.code.slice(9),
       parent,zone:row.zone,homes:row.homes,rings:[row.rings],position:row.position,points:[row.position],
       residentPopulation:row.residents
-    })):[...new Set(raw.map(row=>row.zone))].map(z=>{
-      const members=raw.filter(row=>row.zone===z);
-      const households=members.reduce((a,row)=>combine(a,row.homes),blank());
-      const w=members.reduce((total,row)=>total+sum(row.homes),0);
-      const bounds=center(z,index);
-      const position=w?{
-        lat:members.reduce((n,row)=>n+row.position.lat*sum(row.homes),0)/w,
-        lon:members.reduce((n,row)=>n+row.position.lon*sum(row.homes),0)/w
-      }:bounds;
-      return {code:z,kind:'Zona censal',name:'Zona '+z.slice(6),parent,zone:z,
-        homes:households,rings:members.map(row=>row.rings),position,points:members.map(row=>row.position),
-        residentPopulation:sum(members.map(row=>row.residents))};
-    });
+    })):aggregateZones(raw,parent,index);
   const provinceCode=String(parent).startsWith('gye-')?'09':String(parent).slice(0,2);
   const refs=provinces?.[provinceCode],out=[];
   for(const candidate of candidates) {
